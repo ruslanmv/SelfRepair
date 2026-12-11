@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,18 @@ def isolate_worker_sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     SELFREPAIR_SANDBOX_WORKDIR are unaffected outside the test process.
     """
     monkeypatch.setenv("SELFREPAIR_SANDBOX_WORKDIR", str(tmp_path / "sandbox"))
+
+
+@pytest.fixture(autouse=True)
+def development_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The suite is a development environment unless a test says otherwise.
+
+    An unset SELFREPAIR_ENV means production (fail closed), so tests that rely
+    on dev conveniences (header-selected org, keyless /v1/rpc) must opt in.
+    Security tests override this with monkeypatch.delenv/setenv.
+    """
+    if not os.environ.get("SELFREPAIR_ENV"):
+        monkeypatch.setenv("SELFREPAIR_ENV", "test")
 
 
 @pytest.fixture()
