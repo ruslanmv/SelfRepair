@@ -22,7 +22,8 @@ from typing import Any
 FEED_VERSION = 1
 MAX_BODY_BYTES = 8 * 1024 * 1024
 MAX_RECORDS = 5000
-FULL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\Z")
+# GitHub repository names may start with a dot (".github"); "." and ".." are not names.
+FULL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}/(?!\.\.?\Z)[A-Za-z0-9_.-]{1,100}\Z")
 REPO_ID = re.compile(r"[A-Za-z0-9:_-]{1,64}\Z")
 SHA = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 VISIBILITIES = {"public", "private", "internal", "unknown"}

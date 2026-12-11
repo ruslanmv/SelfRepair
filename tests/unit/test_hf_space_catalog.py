@@ -88,6 +88,8 @@ def test_repos_reads_the_feed_and_requires_login(space):
     assert row["id"] == "1" and row["provider"] == "github" and row["last_seen_sha"] == SHA
     assert row["capabilities"][0]["name"] == "mcp-server" and row["source"] == "ecosystem-catalog"
     assert space.get("/v1/repos", params={"q": "matrix"}).json()["total"] == 1
+    assert put(space, feed(record("9", "agent-matrix/.github"))).status_code == 200  # dot names exist
+    put(space, feed(record("1", "ruslanmv/ollabridge"), record("2", "agent-matrix/matrix-hub")))
     page = space.get("/v1/repos", params={"limit": 1}).json()
     assert page["count"] == 1 and page["next_cursor"] == "1"
     assert space.get("/v1/repos/1/summary").json()["full_name"] == "ruslanmv/ollabridge"
@@ -119,6 +121,7 @@ def test_private_records_are_refused_without_naming_them(space, monkeypatch):
     ({"feed_version": 1, "records": {}}, 422),
     (feed({"repository_id": "1"}), 422),
     (feed(record("1", "../../etc")), 422),
+    (feed(record("1", "a/..")), 422),
     (feed(record("1", "a/b"), record("1", "a/c")), 422),
     (feed(record("1", "a/b", commit_sha="nothex")), 422),
     (feed(record("1", "a/b"), commit="zz"), 422),
