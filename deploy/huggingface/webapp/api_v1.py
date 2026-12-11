@@ -26,10 +26,11 @@ import httpx
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy import or_
 
 from datetime import datetime, timezone
 
-from . import auth_service, clients, crypto, email_service, redis_client
+from . import auth_service, catalog_feed, clients, crypto, email_service, redis_client
 from .connector_service import (
     CLOUD_API_BASE,
     CLOUD_PAIR_URL,
@@ -51,6 +52,7 @@ from .connector_service import (
 )
 from .database import (
     AuditLog,
+    CatalogRepo,
     Connection,
     Job,
     Message,
@@ -756,17 +758,123 @@ async def audit_detail(request: Request, audit_id: str):
 # Each returns the exact {items, count, next_cursor} shape the SPA reads.
 # ---------------------------------------------------------------------------
 
+def _latest_jobs_by_name(db, names: list[str]) -> dict[str, Job]:
+    """Latest health job for each of the given owner/repo names (only those rows)."""
+    if not names:
+        return {}
+    wanted = {n.casefold() for n in names}
+    clauses = []
+    for name in names:
+        escaped = name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        clauses += [Job.repo_url.ilike(f"%{escaped}", escape="\\"),
+                    Job.repo_url.ilike(f"%{escaped}.git", escape="\\")]
+    latest: dict[str, Job] = {}
+    for job in db.query(Job).filter(or_(*clauses)).order_by(Job.created_at.desc()):
+        owner, repo = parse_owner_repo(job.repo_url)
+        key = f"{owner}/{repo}".casefold() if owner and repo else None
+        if key in wanted:
+            latest.setdefault(key, job)
+    return latest
+
+
 @router.get("/repos")
 async def repos(request: Request):
+    """Repositories from the latest accepted ecosystem catalog feed."""
     _require(request)
-    return _empty_list()
+    q = (request.query_params.get("q") or "").strip()[:200]
+    try:
+        limit = max(1, min(int(request.query_params.get("limit") or 50), 200))
+        offset = max(0, int(request.query_params.get("cursor") or 0))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="invalid limit or cursor") from None
+    db = SessionLocal()
+    try:
+        query = db.query(CatalogRepo)
+        if q:
+            like = f"%{q}%"
+            query = query.filter((CatalogRepo.full_name.ilike(like)) | (CatalogRepo.description.ilike(like)))
+        total = query.count()
+        rows = query.order_by(CatalogRepo.full_name).offset(offset).limit(limit).all()
+        jobs = _latest_jobs_by_name(db, [r.full_name for r in rows])
+        items = [catalog_feed.repo_view(r, jobs) for r in rows]
+    finally:
+        db.close()
+    nxt = offset + len(items)
+    return {"items": items, "count": len(items), "total": total,
+            "next_cursor": str(nxt) if nxt < total else None}
 
 
 @router.get("/repos/sync")
 @router.post("/repos/sync")
 async def repos_sync(request: Request):
+    """The catalog is pushed by the ecosystem feed (PUT /v1/catalog); nothing to pull here."""
     _require(request)
-    return {"items": [], "count": 0, "synced": 0}
+    return {"items": [], "count": 0, "synced": 0, "source": "ecosystem-catalog"}
+
+
+def _catalog_row(db, repo_id: str) -> CatalogRepo:
+    row = db.get(CatalogRepo, repo_id[:64])
+    if row is None:
+        raise HTTPException(status_code=404, detail="Repository not in catalog")
+    return row
+
+
+@router.get("/repos/{repo_id}")
+@router.get("/repos/{repo_id}/summary")
+async def repo_detail(repo_id: str, request: Request):
+    _require(request)
+    db = SessionLocal()
+    try:
+        row = _catalog_row(db, repo_id)
+        return catalog_feed.repo_view(row, _latest_jobs_by_name(db, [row.full_name]))
+    finally:
+        db.close()
+
+
+@router.get("/catalog/status")
+async def catalog_status(request: Request):
+    _require(request)
+    db = SessionLocal()
+    try:
+        row = db.query(CatalogRepo).order_by(CatalogRepo.ingested_at.desc()).first()
+        return {"count": db.query(CatalogRepo).count(),
+                "feed_generated_at": row.feed_generated_at if row else None,
+                "source_commit": row.source_commit if row else None,
+                "ingested_at": row.ingested_at.isoformat() if row and row.ingested_at else None,
+                "accepts_private": catalog_feed.private_allowed()}
+    finally:
+        db.close()
+
+
+@router.put("/catalog")
+async def put_catalog(request: Request):
+    """Replace the catalog mirror with an ecosystem feed. Service token only."""
+    client_id, kind = resolve_client(request)
+    if kind != "service" or client_id not in catalog_feed.allowed_clients():
+        raise HTTPException(status_code=403, detail="Catalog writes need the ecosystem service token")
+    allowed, _ = redis_client.rate_limit("catalog", client_id, limit=30, window_seconds=3600)
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Rate limit exceeded")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > catalog_feed.MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Feed too large")
+    raw = await request.body()
+    if len(raw) > catalog_feed.MAX_BODY_BYTES:
+        raise HTTPException(status_code=413, detail="Feed too large")
+    try:
+        body = json.loads(raw or b"null")
+        feed = catalog_feed.validate_feed(body)
+    except catalog_feed.FeedError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Body is not JSON") from None
+    db = SessionLocal()
+    try:
+        count = catalog_feed.replace_catalog(db, CatalogRepo, feed, client_id)
+    finally:
+        db.close()
+    _audit_row("catalog.replace", details=f"client={client_id} records={count}")
+    return {"accepted": count, "feed_generated_at": feed["generated_at"], "source_commit": feed["source_commit"]}
 
 
 # ---------------------------------------------------------------------------
