@@ -55,9 +55,13 @@ caught and turned into `-32603`.
 
 ### Auth
 
-`Authorization: Bearer <token>`, compared against the `SELFREPAIR_API_KEY`
-env var. If the env is unset, the endpoint runs in **local-dev mode** —
-unauthenticated requests are accepted and a warning is logged at boot.
+`Authorization: Bearer <token>`, compared in constant time against the
+`SELFREPAIR_API_KEY` env var. The endpoint fails closed: when the key is
+unset it refuses every call with `401 unauthorized: server_auth_not_configured`,
+unless `SELFREPAIR_ENV` is `dev`, `test`, `local` or `ci`, where keyless
+local-dev mode is kept (a warning is logged at boot). An unset
+`SELFREPAIR_ENV` counts as production. The legacy `backend.app` API applies
+the same rule to every route except `/health`.
 
 ### CORS
 

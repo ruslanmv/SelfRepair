@@ -38,8 +38,8 @@ RUN chmod +x /app/start.sh
 
 ENV PORT=7860 \
     HOST=0.0.0.0 \
-    SELFREPAIR_DB_DIR=/tmp/selfrepair \
-    ADMIN_PASSWORD=selfrepair2024
+    SELFREPAIR_DB_DIR=/tmp/selfrepair
+# No ADMIN_PASSWORD default: set it as a Space secret to seed the root admin.
 
 # Writable, ephemeral state
 RUN mkdir -p /tmp/selfrepair && chown -R appuser:appuser /tmp/selfrepair /app

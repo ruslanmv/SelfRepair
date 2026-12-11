@@ -1,6 +1,6 @@
 # Review API and GitPilot contract
 
-All routes use the caller's organization from the session or `X-SelfRepair-Org-Id`. They do not accept an organization id in the body.
+All routes use the caller's organization from the session. The `X-SelfRepair-Org-Id` and `X-SelfRepair-Actor` headers are honoured only when `SELFREPAIR_ENV` is `dev`, `test`, `local` or `ci`; in production (including an unset `SELFREPAIR_ENV`) a request without a session gets 401. They do not accept an organization id in the body.
 
 ## Reviews
 

@@ -21,6 +21,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from selfrepair.persistence import get_sessionmaker
+from selfrepair.runtime_mode import is_dev_mode
 
 _DEFAULT_DATABASE_URL = (
     "postgresql+asyncpg://selfrepair:selfrepair@localhost/selfrepair"
@@ -63,9 +64,13 @@ def _resolve_org(
     session_org_id = getattr(request.state, "session_org_id", None)
     if session_org_id is not None:
         return session_org_id
-    # 2. Dev escape-hatch via header / env. Production must reject
-    #    requests without a session; that gate lands with the
-    #    enforce-auth middleware in M6 hardening.
+    # 2. Production: no session means no tenant. Fail closed.
+    if not is_dev_mode():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="authentication required",
+        )
+    # 3. Development escape hatch via header / env / default dev org.
     raw = (
         x_selfrepair_org_id
         or os.getenv("SELFREPAIR_DEV_ORG_ID")
@@ -86,7 +91,12 @@ def request_context(
     x_selfrepair_actor: str | None = Header(default=None, alias="X-SelfRepair-Actor"),
 ) -> RequestContext:
     user_id = getattr(request.state, "session_user_id", None)
-    actor = x_selfrepair_actor or (str(user_id) if user_id else None)
+    # The actor header is a development convenience; in production the audit
+    # actor is always the authenticated session user and cannot be spoofed.
+    if is_dev_mode() and x_selfrepair_actor:
+        actor: str | None = x_selfrepair_actor
+    else:
+        actor = str(user_id) if user_id else None
     return RequestContext(org_id=org_id, user_id=user_id, actor=actor)
 
 
