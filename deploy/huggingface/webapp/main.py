@@ -64,12 +64,23 @@ RESET_TTL = auth_service.RESET_TTL
 
 
 def _ensure_admin_user():
-    """Create default admin user if no users exist."""
+    """Create the root admin if no users exist and ADMIN_PASSWORD is set.
+
+    There is no built-in password: a public default would become a live
+    credential whenever the app starts on an empty database (for example the
+    ephemeral SQLite fallback when Postgres is unreachable).
+    """
     db = SessionLocal()
     try:
         count = db.query(User).count()
         if count == 0:
-            admin_pass = os.environ.get("ADMIN_PASSWORD", "selfrepair2024")
+            admin_pass = os.environ.get("ADMIN_PASSWORD")
+            if not admin_pass:
+                logger.warning(
+                    "SelfRepair: no users and ADMIN_PASSWORD is not set; root admin not created. "
+                    "Set the ADMIN_PASSWORD secret and restart to bootstrap it."
+                )
+                return
             admin_email = os.environ.get("ADMIN_EMAIL", "admin@selfrepair.local")
             user = create_user(
                 username="admin",

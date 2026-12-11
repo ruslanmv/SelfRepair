@@ -73,12 +73,12 @@ override the target (default `ruslanmv` / `selfrepair`). Space secrets such as
   to models exclusively through OllaBridge using an `ob_*` key.
 - Public demo is **dry-run only**: no real PRs are created.
 
-## Default credentials
+## Admin bootstrap
 
-- Username: `admin`
-- Password: `selfrepair2024` (override with the `ADMIN_PASSWORD` Space secret)
-
-> Change the admin password after first login via **Settings**.
+There is no default password. On an empty database the root admin (`admin`,
+`ADMIN_EMAIL`) is created only when the `ADMIN_PASSWORD` Space secret is set;
+otherwise startup logs a warning and no admin exists until you set it and
+restart. Use a long random value and change it after first login via **Settings**.
 
 ## Accounts & email verification
 

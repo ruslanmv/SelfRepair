@@ -25,6 +25,8 @@ from pydantic import ValidationError
 from selfrepair import __version__ as _selfrepair_version
 from selfrepair.api.v1 import engines as v1_engines
 from selfrepair.api.v1.dtos import SCHEMA_VERSION
+from selfrepair.auth.service_key import check_service_key
+from selfrepair.runtime_mode import is_dev_mode
 
 logger = logging.getLogger(__name__)
 
@@ -37,15 +39,23 @@ _ERR_METHOD_NOT_FOUND = -32601
 _ERR_INVALID_PARAMS = -32602
 _ERR_INTERNAL = -32603
 
-# Auth env var. If unset, requests are allowed (local-dev mode); a warning is
-# logged once at module import.
+# Auth env var. Without it, /v1/rpc is open only in development mode
+# (SELFREPAIR_ENV=dev|test|local|ci); in production every call is refused,
+# because the methods clone repositories and run their build targets.
 _API_KEY_ENV = "SELFREPAIR_API_KEY"
 if not os.getenv(_API_KEY_ENV):
-    logger.warning(
-        "%s is not set; /v1/rpc is running UNAUTHENTICATED (local dev mode). "
-        "Set %s to require Bearer auth.",
-        _API_KEY_ENV, _API_KEY_ENV,
-    )
+    if is_dev_mode():
+        logger.warning(
+            "%s is not set; /v1/rpc is UNAUTHENTICATED because SELFREPAIR_ENV is a "
+            "development environment. Set %s to require Bearer auth.",
+            _API_KEY_ENV, _API_KEY_ENV,
+        )
+    else:
+        logger.warning(
+            "%s is not set; /v1/rpc refuses every request in production. "
+            "Set %s (or SELFREPAIR_ENV=dev for local development).",
+            _API_KEY_ENV, _API_KEY_ENV,
+        )
 
 
 def _rpc_error(req_id: Any, code: int, message: str,
@@ -61,18 +71,8 @@ def _rpc_result(req_id: Any, result: Any) -> dict[str, Any]:
 
 
 def _check_auth(authorization: str | None) -> tuple[bool, str | None]:
-    """Returns (ok, reason). When env unset, always ok."""
-    expected = os.getenv(_API_KEY_ENV)
-    if not expected:
-        return True, None
-    if not authorization:
-        return False, "missing_authorization"
-    parts = authorization.split(None, 1)
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        return False, "malformed_authorization"
-    if parts[1].strip() != expected:
-        return False, "bad_token"
-    return True, None
+    """Returns (ok, reason). Fails closed in production; see auth/service_key.py."""
+    return check_service_key(authorization)
 
 
 # ---------------------------------------------------------------------------

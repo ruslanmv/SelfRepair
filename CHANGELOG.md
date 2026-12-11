@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Security
+
+- **Fail-closed production defaults.** An unset `SELFREPAIR_ENV` now means production; only `dev`, `test`,
+  `local` and `ci` enable development conveniences. In production `/v1/rpc` and every legacy `backend.app` route
+  except `/health` require `SELFREPAIR_API_KEY` (bearer, constant-time compare) and refuse calls when it is unset;
+  the organization and actor come only from the session (the `X-SelfRepair-Org-Id` / `X-SelfRepair-Actor`
+  headers are dev-only); session cookies default to `Secure`. The Hugging Face Space image no longer ships a
+  default admin password: the admin account is created only when `ADMIN_PASSWORD` is set.
+  **Upgrade note:** deployments that relied on keyless RPC or header-selected organizations must set
+  `SELFREPAIR_API_KEY`, use sessions, or explicitly set `SELFREPAIR_ENV=dev` for local use.
+
 ### Added
 
 - **Agent repair (`/v1/agent-repairs`)**: an intake for AI-agent issues sent by LangReplay

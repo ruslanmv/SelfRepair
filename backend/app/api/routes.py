@@ -1,11 +1,16 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from backend.app.orchestrator.repo_orchestrator import RepoOrchestrator
 from backend.app.schemas.repo_request import RepoRequest
+from selfrepair.auth.service_key import require_service_key
 
+# Health stays public. Every other legacy route clones and processes a
+# caller-supplied repository, so it requires the service key (fail closed in
+# production; see selfrepair/auth/service_key.py).
 router = APIRouter()
+_protected = APIRouter(dependencies=[Depends(require_service_key)])
 orchestrator = RepoOrchestrator()
 
 
@@ -14,12 +19,12 @@ async def health() -> dict:
     return {"status": "ok", "service": "selfrepair-repo-api"}
 
 
-@router.post("/repo/inference")
+@_protected.post("/repo/inference")
 async def repo_inference(request: RepoRequest) -> dict:
     return _run_orchestrator(request)
 
 
-@router.post("/scan-repo")
+@_protected.post("/scan-repo")
 async def scan_repo(request: RepoRequest) -> dict:
     result = _run_orchestrator(request)
     return {
@@ -33,7 +38,7 @@ async def scan_repo(request: RepoRequest) -> dict:
     }
 
 
-@router.post("/repair")
+@_protected.post("/repair")
 async def repair(request: RepoRequest) -> dict:
     result = _run_orchestrator(request)
     return {
@@ -46,7 +51,7 @@ async def repair(request: RepoRequest) -> dict:
     }
 
 
-@router.post("/validate")
+@_protected.post("/validate")
 async def validate(request: RepoRequest) -> dict:
     result = _run_orchestrator(request)
     return {
@@ -57,7 +62,7 @@ async def validate(request: RepoRequest) -> dict:
     }
 
 
-@router.get("/report/{repo_id}")
+@_protected.get("/report/{repo_id}")
 async def report(repo_id: str) -> dict:
     return {
         "repo_id": repo_id,
@@ -65,7 +70,7 @@ async def report(repo_id: str) -> dict:
     }
 
 
-@router.post("/v1/rpc")
+@_protected.post("/v1/rpc")
 async def rpc(payload: dict) -> dict:
     method = payload.get("method", "repo.selfrepair")
     if method not in {"repo.selfrepair", "selfrepair.run", "repo.scan"}:
@@ -91,6 +96,9 @@ async def rpc(payload: dict) -> dict:
             "report": result,
         },
     }
+
+
+router.include_router(_protected)
 
 
 def _run_orchestrator(request: RepoRequest) -> dict:

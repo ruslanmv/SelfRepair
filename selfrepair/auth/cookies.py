@@ -7,19 +7,16 @@ route under the same origin.
 """
 from __future__ import annotations
 
-import os
-
 from fastapi import Response
+
+from selfrepair.runtime_mode import is_dev_mode
 
 COOKIE_NAME = "selfrepair_session"
 
 
 def is_secure_default() -> bool:
-    """Production cookies must be Secure. Dev/test override via env."""
-    return (
-        os.getenv("SELFREPAIR_ENV", "dev").lower()
-        not in {"dev", "test", "local", "ci"}
-    )
+    """Production cookies must be Secure. Unset SELFREPAIR_ENV is production."""
+    return not is_dev_mode()
 
 
 def set_session_cookie(
