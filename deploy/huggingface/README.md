@@ -67,6 +67,15 @@ access to the Space. `HF_USERNAME` and `SPACE_NAME` repository variables
 override the target (default `ruslanmv` / `selfrepair`). Space secrets such as
 `ADMIN_PASSWORD` or `DATABASE_URL` stay in the Space settings on Hugging Face.
 
+## Repository catalog (ecosystem feed)
+
+`GET /v1/repos` lists repositories from the ecosystem catalog (ruslanmv/ecosystem, `scripts/selfrepair_feed.py`). SelfRepair keeps a read-only mirror and does no discovery of its own.
+
+- **Writes:** `PUT /v1/catalog` replaces the whole mirror with one feed. It needs an ingest token mapped to an allowed client: `SELFREPAIR_INGEST_TOKENS={"<token>": "ecosystem"}`. Change the allowed clients with `SELFREPAIR_CATALOG_CLIENTS` (default `ecosystem`). Console sessions and other ingest clients get 403.
+- **Public only by default:** a feed with any non-public record is refused whole (422), and the error names no repositories. Set `SELFREPAIR_CATALOG_ALLOW_PRIVATE=1` only on a private Space with registration closed.
+- **Reads:** `GET /v1/repos` (`q`, `limit`, `cursor`), `GET /v1/repos/{id}`, `/summary` and `GET /v1/catalog/status` require a login session.
+- **Limits:** 8 MB per feed, 5,000 records, 30 writes per hour per client.
+
 ## Golden rules
 
 - **Only OllaBridge holds `HF_TOKEN`.** This Space never stores it — it talks

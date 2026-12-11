@@ -197,6 +197,7 @@ def test_space_does_not_seed_admin_without_password(tmp_path, monkeypatch) -> No
     except ImportError as exc:
         pytest.skip(f"Space dependencies not installed: {exc}")
     try:
+        main.init_db()  # startup order: tables first, then the admin seed
         main._ensure_admin_user()
         db = main.SessionLocal()
         try:

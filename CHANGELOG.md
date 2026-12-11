@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Ecosystem catalog feed on the Space app.** `PUT /v1/catalog` (ecosystem service token only, whole-snapshot replace, public records only unless `SELFREPAIR_CATALOG_ALLOW_PRIVATE=1`) stores a read-only mirror in the new `catalog_repos` table. `GET /v1/repos`, `/v1/repos/{id}`, `/v1/repos/{id}/summary` and `/v1/catalog/status` serve it to the SPA instead of empty lists. New table only; existing tables are unchanged.
+
 ### Developer experience
 
 - `CLAUDE.md` and Claude Code commands (`/test`, `/debug`, `/handoff`) describing setup, CI-equivalent checks, layout, the fail-closed runtime mode, the `ultimate` → `master` branch model and the debugging workflow. Documentation only.

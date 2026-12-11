@@ -260,6 +260,31 @@ class Notification(Base):
     created_at = Column(DateTime, default=_utcnow)
 
 
+class CatalogRepo(Base):
+    """One repository record from the ecosystem catalog feed (read-only mirror).
+
+    The ecosystem repository owns the catalog; this table is replaced as a
+    whole by each accepted feed (``PUT /v1/catalog``) and never edited here.
+    """
+
+    __tablename__ = "catalog_repos"
+
+    repository_id = Column(String(64), primary_key=True)
+    full_name = Column(String(200), nullable=False, index=True)
+    owner = Column(String(100), nullable=False, index=True)
+    visibility = Column(String(20), nullable=False)
+    description = Column(Text, nullable=True)
+    language = Column(String(80), nullable=True)
+    default_branch = Column(String(200), nullable=True)
+    commit_sha = Column(String(64), nullable=True)
+    archived = Column(Boolean, nullable=True)
+    record_json = Column(Text, nullable=False)
+    feed_generated_at = Column(String(40), nullable=True)
+    source_commit = Column(String(64), nullable=True)
+    ingested_at = Column(DateTime, default=_utcnow)
+    ingested_by = Column(String(200), nullable=True)
+
+
 def _ensure_columns() -> None:
     """Lightweight in-place migration for columns added after first deploy."""
     insp_bind = engine
