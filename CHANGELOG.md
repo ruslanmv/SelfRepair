@@ -4,6 +4,25 @@
 
 ### Added
 
+- **Ecosystem catalog feed on the Space app.** `PUT /v1/catalog` (ecosystem service token only, whole-snapshot replace, public records only unless `SELFREPAIR_CATALOG_ALLOW_PRIVATE=1`) stores a read-only mirror in the new `catalog_repos` table. `GET /v1/repos`, `/v1/repos/{id}`, `/v1/repos/{id}/summary` and `/v1/catalog/status` serve it to the SPA instead of empty lists. New table only; existing tables are unchanged.
+
+### Developer experience
+
+- `CLAUDE.md` and Claude Code commands (`/test`, `/debug`, `/handoff`) describing setup, CI-equivalent checks, layout, the fail-closed runtime mode, the `ultimate` → `master` branch model and the debugging workflow. Documentation only.
+
+### Security
+
+- **Fail-closed production defaults.** An unset `SELFREPAIR_ENV` now means production; only `dev`, `test`,
+  `local` and `ci` enable development conveniences. In production `/v1/rpc` and every legacy `backend.app` route
+  except `/health` require `SELFREPAIR_API_KEY` (bearer, constant-time compare) and refuse calls when it is unset;
+  the organization and actor come only from the session (the `X-SelfRepair-Org-Id` / `X-SelfRepair-Actor`
+  headers are dev-only); session cookies default to `Secure`. The Hugging Face Space image no longer ships a
+  default admin password: the admin account is created only when `ADMIN_PASSWORD` is set.
+  **Upgrade note:** deployments that relied on keyless RPC or header-selected organizations must set
+  `SELFREPAIR_API_KEY`, use sessions, or explicitly set `SELFREPAIR_ENV=dev` for local use.
+
+### Added
+
 - **Agent repair (`/v1/agent-repairs`)**: an intake for AI-agent issues sent by LangReplay
   ([docs/agent-repair.md](docs/agent-repair.md)). Service-authenticated (bearer token + HMAC signature, org from
   configuration), a repository allow-list, GitPilot's read-only planner, a person's approval with a file scope that
