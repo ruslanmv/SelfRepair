@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Developer experience
+
+- `CLAUDE.md` and Claude Code commands (`/test`, `/debug`, `/handoff`) describing setup, CI-equivalent checks, layout, the fail-closed runtime mode, the `ultimate` → `master` branch model and the debugging workflow. Documentation only.
+
 ### Security
 
 - **Fail-closed production defaults.** An unset `SELFREPAIR_ENV` now means production; only `dev`, `test`,
