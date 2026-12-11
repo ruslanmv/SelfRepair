@@ -4,7 +4,8 @@ SelfRepair finds, plans and validates repairs for GitHub repositories and opens 
 
 ## Branches and releases
 - `ultimate` is development: branch from it and open PRs into it.
-- `master` is production. **A push to `master` that touches `deploy/huggingface/**` deploys the Hugging Face Space** (`.github/workflows/deploy-hf-space.yml`). Only the owner approves `ultimate` → `master` releases.
+- `master` is production. **A push to `master` that touches `deploy/huggingface/**` deploys the Hugging Face Space** (`.github/workflows/deploy-hf-space.yml`). Only the owner opens and merges `ultimate` → `master` releases.
+- **Forbidden: merging into `master` (or `main`).** `master` is touched only by humans: no agent opens PRs into, merges into, pushes to, force-pushes or rewrites it. `master` only ever receives `ultimate`: no task, feature, dev or hotfix branch goes into `master` directly. Agents merge only into `ultimate`, and only when the owner asks.
 - Never merge, deploy, publish, rotate secrets or change repository settings without explicit owner approval.
 
 ## Setup and checks (same as CI)
