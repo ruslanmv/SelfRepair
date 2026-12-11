@@ -26,6 +26,7 @@ import httpx
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from sqlalchemy import or_
 
 from datetime import datetime, timezone
 
@@ -757,12 +758,22 @@ async def audit_detail(request: Request, audit_id: str):
 # Each returns the exact {items, count, next_cursor} shape the SPA reads.
 # ---------------------------------------------------------------------------
 
-def _latest_jobs_by_name(db) -> dict[str, Job]:
+def _latest_jobs_by_name(db, names: list[str]) -> dict[str, Job]:
+    """Latest health job for each of the given owner/repo names (only those rows)."""
+    if not names:
+        return {}
+    wanted = {n.casefold() for n in names}
+    clauses = []
+    for name in names:
+        escaped = name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        clauses += [Job.repo_url.ilike(f"%{escaped}", escape="\\"),
+                    Job.repo_url.ilike(f"%{escaped}.git", escape="\\")]
     latest: dict[str, Job] = {}
-    for job in db.query(Job).order_by(Job.created_at.desc()).limit(2000):
+    for job in db.query(Job).filter(or_(*clauses)).order_by(Job.created_at.desc()):
         owner, repo = parse_owner_repo(job.repo_url)
-        if owner and repo:
-            latest.setdefault(f"{owner}/{repo}".casefold(), job)
+        key = f"{owner}/{repo}".casefold() if owner and repo else None
+        if key in wanted:
+            latest.setdefault(key, job)
     return latest
 
 
@@ -784,7 +795,7 @@ async def repos(request: Request):
             query = query.filter((CatalogRepo.full_name.ilike(like)) | (CatalogRepo.description.ilike(like)))
         total = query.count()
         rows = query.order_by(CatalogRepo.full_name).offset(offset).limit(limit).all()
-        jobs = _latest_jobs_by_name(db)
+        jobs = _latest_jobs_by_name(db, [r.full_name for r in rows])
         items = [catalog_feed.repo_view(r, jobs) for r in rows]
     finally:
         db.close()
@@ -815,7 +826,7 @@ async def repo_detail(repo_id: str, request: Request):
     db = SessionLocal()
     try:
         row = _catalog_row(db, repo_id)
-        return catalog_feed.repo_view(row, _latest_jobs_by_name(db))
+        return catalog_feed.repo_view(row, _latest_jobs_by_name(db, [row.full_name]))
     finally:
         db.close()
 

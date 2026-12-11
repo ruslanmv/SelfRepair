@@ -133,3 +133,31 @@ def test_invalid_feeds_are_refused(space, body, status):
 def test_oversized_feed_is_refused(space):
     huge = feed(*[record(str(i), f"o/r{i}") for i in range(5001)])
     assert put(space, huge).status_code == 413
+
+
+def test_health_comes_from_each_repositorys_latest_job_however_many_others_exist(space):
+    from datetime import datetime, timedelta
+
+    from webapp.database import Job, SessionLocal
+
+    put(space, feed(record("1", "ruslanmv/ollabridge"), record("2", "ruslanmv/gitpilot")))
+    old = datetime(2026, 1, 1)
+    db = SessionLocal()
+    try:
+        db.add(Job(repo_url="https://github.com/ruslanmv/ollabridge.git", status="done",
+                   health_score=91, created_at=old))
+        db.add(Job(repo_url="https://github.com/ruslanmv/ollabridge", status="done",
+                   health_score=40, created_at=old - timedelta(days=1)))
+        db.add_all(Job(repo_url=f"https://github.com/other/r{i}", status="done", health_score=10,
+                       created_at=old + timedelta(minutes=i + 1)) for i in range(2100))
+        db.add(Job(repo_url="https://github.com/ruslanmv/ollabridge_x", status="done",
+                   health_score=5, created_at=old + timedelta(days=9)))  # LIKE wildcard look-alike
+        db.commit()
+    finally:
+        db.close()
+    login(space)
+    rows = {r["full_name"]: r for r in space.get("/v1/repos").json()["items"]}
+    assert rows["ruslanmv/ollabridge"]["health_score"] == 91
+    assert rows["ruslanmv/ollabridge"]["last_job_at"].startswith("2026-01-01")
+    assert rows["ruslanmv/gitpilot"]["health_score"] is None
+    assert space.get("/v1/repos/1").json()["health_score"] == 91
