@@ -314,3 +314,12 @@ def test_a_check_can_run_in_a_sandbox_through_the_workspace_placeholder(tmp_path
     result = ws.run_checks(tmp_path, [[sys.executable, "-c", script, "{workspace}"]], timeout_s=30)
     assert result["status"] == "passed", result
     assert result["commands"][0]["argv"][-1] == "{workspace}"   # the reported argv keeps the template
+
+
+async def test_gitpilot_is_asked_to_work_on_the_pinned_commit(world):
+    """G4: the /repair request names the approved base commit."""
+    w = world
+    job = await planned(w)
+    assert await implemented(w, job) == "patch_ready"
+    body = next(c[1] for c in w.gitpilot.calls if c[0] == "repair")
+    assert body["base_commit"] == w.repo.base
