@@ -67,6 +67,41 @@ Timeline (events): intake → queue → plan → plan_ready → implementing →
 | D11 | Retry 2 with `MAX_RETRIES=1` | Retry 1: 200; retry 2: 409 |
 | D12 | The demo coder without `ALLOW_DEMO_CODER` | Planning failed: "GitPilot's coder runs in demo mode…"; only the health check reached the coder |
 
+## Variant B: real GitPilot coder and a model served by OllaBridge
+
+Run on 2026-12-12 at the owner's request, with `tests/e2e/agent_repair/run_variant_b.py` (manual; calls a real model).
+
+| Part | What ran |
+|---|---|
+| Coder | GitPilot as its own server, `/repair/health` (`coder_demo: false`) and `/repair` real, at gitpilot PR #74 (`b24a5a0`) |
+| Model | OllaBridge Cloud (`https://app.ollabridge.com`), reached with a device token from a pairing code the owner issued; aliases `free-fast` (inspect) and `free-best` (patch, review), answered by gpt-oss-120b |
+| Planner | the deterministic plan: GitPilot's planner reads a GitHub-hosted repository, and the fixture is local |
+| SelfRepair | `ultimate` (`75e852b`), the same guarded path as above; `SELFREPAIR_AGENT_REPAIR_ALLOW_DEMO_CODER` **not** set |
+| Checks | the Docker sandbox (no network, read-only workspace) and the isolation probe |
+
+**What the first runs found** (GitPilot `ultimate`, `3e8334e`). SelfRepair refused every patch, so nothing broken reached a branch:
+
+| Run | What GitPilot returned | SelfRepair |
+|---|---|---|
+| 1–2 | The offline stub text ("demo stub"), although `coder_demo` was false: the model call failed with 404 (`OPENAI_BASE_URL` with `/v1` was doubled), and the client fell back silently | "the patch touches no file" |
+| 3 | A correct idea, but invented context lines and a hunk header without line numbers: the model never saw the file | "the patch does not apply" |
+| 4–5 | Correct patches that git refused as "corrupt": the final newline had been stripped | "the patch does not apply" |
+| 6 | A patch whose header miscounted its lines, so git dropped the new `return` line | Sandboxed checks failed (`None is not an instance of int`); no PR |
+
+**After the fix in gitpilot PR #74** (the model sees the files it may change, diffs keep their final newline, hunk counts are recounted, a failed model call is flagged `stubbed` instead of hidden): **9 of 9 runs** went all the way, 3 of them with the Docker sandbox:
+
+| | Result |
+|---|---|
+| Patch | `dates.py` only: `return (end - start).days + 1` with a comment; e.g. `sha256:4332041d12752f582164db74c5903f095d8763064adde90bd5d3db675f03f5ee` |
+| Sandboxed checks | `python -m unittest`: OK; isolation probe: "isolated: loopback only, read-only workspace" |
+| Draft PR | 200, branch `langreplay/vb-1` pushed (GitHub call simulated); its tests pass; `main` unchanged |
+| Review | the model's review notes the change of semantics (exclusive → inclusive count) for callers |
+| Time | implement step 5.4–10.9 s; intake to draft PR 5.9–11.3 s (model latency through OllaBridge Cloud's free tier) |
+
+Patches differed between runs (the comment text), as expected from a model; the guarded path and the result did not.
+
+Limitations of this run: the planner was the deterministic plan; one fixture with a one-line bug, not a measure of repair quality in general; the free-tier model and route can change without notice; GitHub's draft-PR call simulated.
+
 ## Results
 
 - `pytest tests/e2e/agent_repair`: **14 passed** (three runs, same results). Without Docker: 13 passed, D7 skipped and the checks run unsandboxed (the test says so).
@@ -74,7 +109,7 @@ Timeline (events): intake → queue → plan → plan_ready → implementing →
 
 ## Limitations
 
-- The coder is a stub: this proves the guarded path, not repair quality. Variant B (real GitPilot with a model on OllaBridge) is not run.
+- The 14 cases use the stub coder: they prove the guarded path, not repair quality. Variant B (above) ran the real coder with a model on OllaBridge on the same fixture, with a deterministic planner.
 - The draft PR is simulated at GitHub's API; the push is real but goes to a local repository.
 - The sandbox is Docker with `--network none`, `--read-only` and a read-only workspace mount, configured by the operator through `SELFREPAIR_AGENT_REPAIR_CHECKS`. It is not a hardened multi-tenant boundary (no seccomp or gVisor profile, shared kernel).
 - Not in CI: `tests/e2e` is outside the CI gate (`tests/unit`), and the sandboxed case needs Docker.
