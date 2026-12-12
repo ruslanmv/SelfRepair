@@ -26,6 +26,11 @@ def create_body(w, attempt="rep-1", **over):
     return body
 
 
+async def _plan_hash(w, job):
+    """The plan hash a reviewer approves, as the job API reports it."""
+    return (await w.signed.get(f"/v1/agent-repairs/{job}")).json()["plan_sha256"]
+
+
 async def planned(w):
     res = await w.signed.post("/v1/agent-repairs", create_body(w), key="rep-1:plan")
     job = res.json()["job_id"]
@@ -34,7 +39,7 @@ async def planned(w):
 
 
 async def implemented(w, job, scope=("agent.py",)):
-    res = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": list(scope), "plan_sha256": "sha256:p"})
+    res = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": list(scope), "plan_sha256": await _plan_hash(w, job)})
     assert res.status_code == 200, res.text
     return await run_step(w.sessionmaker, uuid.UUID(job), "implement", w.gitpilot.deps())
 
@@ -103,14 +108,14 @@ async def test_approval_is_enforced_and_may_only_narrow_the_plan(world):
     job = await planned(w)
     early = await w.signed.post(f"/v1/agent-repairs/{job}/draft-pr", {"title": "x", "body": "y", "draft": True, "patch_sha256": "x", "verification_run": "r"})
     assert early.status_code == 409
-    wider = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": ["agent.py", "deploy.sh"]})
+    wider = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": ["agent.py", "deploy.sh"], "plan_sha256": await _plan_hash(w, job)})
     assert wider.status_code == 422 and "deploy.sh" in wider.text
     w.gitpilot.plan_files.append({"path": ".env", "action": "MODIFY"})
     job2 = (await w.signed.post("/v1/agent-repairs", create_body(w, "rep-env"))).json()["job_id"]
     await run_step(w.sessionmaker, uuid.UUID(job2), "plan", w.gitpilot.deps())
-    forbidden = await w.signed.post(f"/v1/agent-repairs/{job2}/approve", {"approved_by": "jordan", "what": "plan", "scope": [".env"]})
+    forbidden = await w.signed.post(f"/v1/agent-repairs/{job2}/approve", {"approved_by": "jordan", "what": "plan", "scope": [".env"], "plan_sha256": await _plan_hash(w, job2)})
     assert forbidden.status_code == 422 and "forbidden" in forbidden.text
-    ok = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"]})
+    ok = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"], "plan_sha256": await _plan_hash(w, job)})
     assert ok.json()["state"] == "implementing" and ("agent_repair_step", job, "implement") in w.queue.jobs
     assert "agent_repair.approve" in await audit_actions(w)
 
@@ -173,7 +178,7 @@ async def test_every_way_an_implementation_can_go_wrong_is_reported(world, probl
 async def test_cancellation_wins_over_a_late_result(world):
     w = world
     job = await planned(w)
-    await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"]})
+    await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"], "plan_sha256": await _plan_hash(w, job)})
     assert (await w.signed.post(f"/v1/agent-repairs/{job}/cancel", {"reason": "not now"})).json()["state"] == "cancelled"
     assert await run_step(w.sessionmaker, uuid.UUID(job), "implement", w.gitpilot.deps()) == "skipped"
     s = (await w.signed.get(f"/v1/agent-repairs/{job}")).json()
@@ -186,12 +191,12 @@ async def test_retries_are_approved_and_bounded(world, monkeypatch):
     monkeypatch.setenv("SELFREPAIR_AGENT_REPAIR_MAX_RETRIES", "1")
     job = await planned(w)
     await implemented(w, job)
-    wrong = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "kim", "what": "retry", "scope": ["agent.py"], "retry": 5})
+    wrong = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "kim", "what": "retry", "scope": ["agent.py"], "retry": 5, "plan_sha256": await _plan_hash(w, job)})
     assert wrong.status_code == 409
-    ok = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "kim", "what": "retry", "scope": ["agent.py"], "retry": 1})
+    ok = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "kim", "what": "retry", "scope": ["agent.py"], "retry": 1, "plan_sha256": await _plan_hash(w, job)})
     assert ok.json()["state"] == "implementing"
     assert await run_step(w.sessionmaker, uuid.UUID(job), "implement", w.gitpilot.deps()) == "patch_ready"
-    over = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "kim", "what": "retry", "scope": ["agent.py"], "retry": 2})
+    over = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "kim", "what": "retry", "scope": ["agent.py"], "retry": 2, "plan_sha256": await _plan_hash(w, job)})
     assert over.status_code == 409 and "at most 1" in over.text
     tasks = [c[1]["task_id"] for c in w.gitpilot.calls if c[0] == "repair"]
     assert tasks == ["lr-rep-1-0", "lr-rep-1-1"]
@@ -245,3 +250,67 @@ async def test_another_org_cannot_see_a_job(world, monkeypatch):
     monkeypatch.setenv("SELFREPAIR_AGENT_REPAIR_ORG_ID", str(uuid.uuid4()))
     assert (await w.signed.get(f"/v1/agent-repairs/{job}")).status_code == 404
     assert (await w.signed.get("/v1/agent-repairs/not-a-uuid")).status_code == 404
+
+
+# ── ECO-024 governance gaps ──────────────────────────────────────────────────
+
+async def test_approval_is_bound_to_the_exact_plan(world):
+    """G2: an approval must name the plan it approves; another hash is refused."""
+    w = world
+    job = await planned(w)
+    status = (await w.signed.get(f"/v1/agent-repairs/{job}")).json()
+    assert status["plan_sha256"].startswith("sha256:") and len(status["plan_sha256"]) == 71
+    missing = await w.signed.post(f"/v1/agent-repairs/{job}/approve", {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"]})
+    other = await w.signed.post(f"/v1/agent-repairs/{job}/approve",
+                                {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"], "plan_sha256": "sha256:" + "0" * 64})
+    assert missing.status_code == 409 and other.status_code == 409 and "plan_sha256" in other.text
+    assert (await w.signed.get(f"/v1/agent-repairs/{job}")).json()["state"] == "plan_ready"   # nothing moved
+    ok = await w.signed.post(f"/v1/agent-repairs/{job}/approve",
+                             {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"], "plan_sha256": status["plan_sha256"]})
+    assert ok.status_code == 200
+
+
+async def test_a_replayed_signed_request_is_refused(world, monkeypatch):
+    """G3: the exact signed bytes of approve and draft-pr, sent again within the
+    timestamp window, are refused by the state machine."""
+    w = world
+
+    class Opener:
+        def __init__(self, token):
+            pass
+
+        def open_draft(self, **kw):
+            return {"url": "https://github.com/acme/agent/pull/13", "number": 13, "draft": True}
+
+    monkeypatch.setattr(routes, "PULL_REQUESTS", Opener)
+    job = await planned(w)
+
+    async def send_twice(path, payload):
+        body = json.dumps(payload, separators=(",", ":")).encode()
+        headers = w.signed.headers(body)
+        first = await w.client.post(path, content=body, headers=headers)
+        again = await w.client.post(path, content=body, headers=headers)
+        return first, again
+
+    first, replay = await send_twice(f"/v1/agent-repairs/{job}/approve",
+                                     {"approved_by": "jordan", "what": "plan", "scope": ["agent.py"], "plan_sha256": await _plan_hash(w, job)})
+    assert first.status_code == 200 and replay.status_code == 409
+    assert await run_step(w.sessionmaker, uuid.UUID(job), "implement", w.gitpilot.deps()) == "patch_ready"
+    sha = (await w.signed.get(f"/v1/agent-repairs/{job}")).json()["patch_sha256"]
+    first, replay = await send_twice(f"/v1/agent-repairs/{job}/draft-pr",
+                                     {"title": "t", "body": "b", "draft": True, "patch_sha256": sha, "verification_run": "r1"})
+    assert first.status_code == 200 and replay.status_code == 409
+
+
+def test_a_check_can_run_in_a_sandbox_through_the_workspace_placeholder(tmp_path):
+    """G1: `{workspace}` in a check's argv is the workspace path, so the tests
+    can run in a container with the code mounted read-only."""
+    import sys
+
+    from selfrepair.agent_repair import workspace as ws
+
+    (tmp_path / "marker.txt").write_text("here")
+    script = "import pathlib, sys; assert pathlib.Path(sys.argv[1], 'marker.txt').read_text() == 'here'"
+    result = ws.run_checks(tmp_path, [[sys.executable, "-c", script, "{workspace}"]], timeout_s=30)
+    assert result["status"] == "passed", result
+    assert result["commands"][0]["argv"][-1] == "{workspace}"   # the reported argv keeps the template

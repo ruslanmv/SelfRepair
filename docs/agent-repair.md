@@ -28,7 +28,7 @@ The intake is off until four settings are present. Without them every request ge
 | `SELFREPAIR_AGENT_REPAIR_SECRET` | Shared secret for the HMAC signature. **Required.** |
 | `SELFREPAIR_AGENT_REPAIR_ORG_ID` | The org every agent repair belongs to. It never comes from a header. **Required.** |
 | `SELFREPAIR_AGENT_REPAIR_REPOS` | Comma-separated repository URLs that may be repaired (compared without case, `.git` or a trailing `/`). **Required.** |
-| `SELFREPAIR_AGENT_REPAIR_CHECKS` | JSON list of argv lists run on base commit + patch, e.g. `[["python","-m","pytest","-q"]]`. No shell. Without one, no draft PR can be opened. |
+| `SELFREPAIR_AGENT_REPAIR_CHECKS` | JSON list of argv lists run on base commit + patch, e.g. `[["python","-m","pytest","-q"]]`. No shell. Without one, no draft PR can be opened. `{workspace}` in an argument is replaced by the workspace path, so a check can run in a sandbox, e.g. `[["docker","run","--rm","--network","none","--read-only","--tmpfs","/tmp","-v","{workspace}:/src:ro","-w","/src","python:3.12-slim","python","-m","pytest","-q"]]`. |
 | `SELFREPAIR_AGENT_REPAIR_CHECK_TIMEOUT` | Seconds per check command. Default `600`. |
 | `SELFREPAIR_AGENT_REPAIR_MAX_RETRIES` | Implementations allowed after the first one. Default `2`. |
 | `SELFREPAIR_AGENT_REPAIR_GITHUB_TOKEN` | Token that may push `langreplay/*` branches and open pull requests. Give it no merge rights. |
@@ -75,11 +75,13 @@ The state only moves along these arrows; any other move is refused (`409`), incl
 | Method and path | Body | Answer |
 |---|---|---|
 | `POST /v1/agent-repairs` | `source:"langreplay", attempt_id, case_id, evidence_id, evidence, repository{url, base_commit, ref}, mode:"plan", requested_by` | `202 {job_id, state:"planning", evidence_id, gitpilot_run_id}` |
-| `GET /v1/agent-repairs/{job}` | | `{job_id, state, attempt_id, case_id, evidence_id, repository, coder, gitpilot_run_id, plan, scope, patch, patch_sha256, changed_files, branch, static_checks, pr, retries, error, updated_at}` |
+| `GET /v1/agent-repairs/{job}` | | `{job_id, state, attempt_id, case_id, evidence_id, repository, coder, gitpilot_run_id, plan, plan_sha256, scope, patch, patch_sha256, changed_files, branch, static_checks, pr, retries, error, updated_at}` |
 | `GET /v1/agent-repairs/{job}/events?after=n` | | `{items:[{seq, at, stage, level, message}], next}` |
 | `POST /v1/agent-repairs/{job}/approve` | `approved_by, approved_at, what:"plan"\|"retry", scope[], plan_sha256, retry` | `{job_id, state:"implementing"}` |
 | `POST /v1/agent-repairs/{job}/draft-pr` | `title, body, draft:true, requested_by, patch_sha256, verification_run` | `{url, number, draft:true}` |
 | `POST /v1/agent-repairs/{job}/cancel` | `reason` | `{job_id, state:"cancelled"}` |
+
+`plan_sha256` is the canonical hash of the stored plan (sorted-key, compact JSON). `/approve` must send exactly that value: an approval for any other plan, or none, is refused with 409, so an approval always names the plan the reviewer saw.
 
 `patch` is only shown when the state is `patch_ready` or `pr_draft`. `plan` is `{summary, files, risks,
 verification, steps}`. `coder` is `{agent, version, provider, model, demo}`. `static_checks` is `{status: passed |

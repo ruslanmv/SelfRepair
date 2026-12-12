@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Agent repair: approvals are bound to the exact plan (`plan_sha256` from the job must be sent to `/approve`); `{workspace}` in `SELFREPAIR_AGENT_REPAIR_CHECKS` lets checks run in a sandbox container; a replayed signed approve or draft-PR request is refused (regression test).
 
 ### Added
 
