@@ -161,3 +161,7 @@ tests/unit/agent_repair/                 the flow on SQLite with real git reposi
 
 The tests run the real routes, the real database layer (SQLite through aiosqlite), real git repositories and the real
 checks; only GitPilot and GitHub are replaced at their boundaries, with their real answer shapes.
+
+## End-to-end demo
+
+`tests/e2e/agent_repair` runs the whole path offline (broken fixture repository, stub GitPilot over HTTP, SQLite, inline dispatch, sandboxed checks when Docker has `python:3.12-slim`): `.venv/bin/pytest tests/e2e/agent_repair -v`. Results and limitations: [docs/evidence/2026-12-12-governed-repair-demo.md](evidence/2026-12-12-governed-repair-demo.md).
