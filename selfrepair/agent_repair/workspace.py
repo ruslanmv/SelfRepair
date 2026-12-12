@@ -110,11 +110,18 @@ def _clean_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if not _SECRET_ENV.search(k)}
 
 
+#: Placeholder in a check's argv for the workspace path, so a check can run the
+#: tests in a sandbox, e.g. ["docker", "run", "--network", "none",
+#: "-v", "{workspace}:/src:ro", ...] (ECO-024 G1).
+WORKSPACE_PLACEHOLDER = "{workspace}"
+
+
 def run_checks(ws: Path, checks: list[list[str]], timeout_s: int) -> dict[str, Any]:
     if not checks:
         return {"status": "not_configured", "detail": "SELFREPAIR_AGENT_REPAIR_CHECKS is empty: no static check ran", "commands": []}
     results, ok = [], True
-    for argv in checks:
+    for template in checks:
+        argv = [a.replace(WORKSPACE_PLACEHOLDER, str(ws)) for a in template]
         started = time.monotonic()
         try:
             proc = subprocess.run(argv, cwd=ws, env=_clean_env(), capture_output=True, timeout=timeout_s, check=False)
@@ -123,7 +130,7 @@ def run_checks(ws: Path, checks: list[list[str]], timeout_s: int) -> dict[str, A
             code, out = 124, f"timed out after {timeout_s} s\n" + ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf-8", "replace")
         except OSError as exc:
             code, out = 127, f"could not run: {exc}"
-        results.append({"argv": argv, "exit": code, "seconds": round(time.monotonic() - started, 2), "tail": out[-TAIL:]})
+        results.append({"argv": template, "exit": code, "seconds": round(time.monotonic() - started, 2), "tail": out[-TAIL:]})
         ok = ok and code == 0
     detail = ", ".join(f"{' '.join(r['argv'])}: exit {r['exit']}" for r in results)
     return {"status": "passed" if ok else "failed", "detail": detail, "commands": results}
