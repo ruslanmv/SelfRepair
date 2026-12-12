@@ -102,6 +102,9 @@ def build_repair_plan_for_findings(
         "task_id": task_id,
         "repo_url": repo_url,
         "branch": base_branch,
+        # No pin: review remediation works on the base branch head, as before.
+        # (Agent repair pins its runs to an approved commit.)
+        "base_commit": "",
         "mode": mode,
         "issues": [
             {

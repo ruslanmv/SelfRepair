@@ -22,7 +22,12 @@ from selfrepair.agent_repair import workspace as ws
 from selfrepair.agent_repair.auth import ServiceCaller, service_caller
 from selfrepair.agent_repair.pipeline import run_step
 from selfrepair.agent_repair.prs import GitHubPullRequests, PullRequestError
-from selfrepair.agent_repair.store import AgentRepairStore, InvalidRepairTransition, as_dict
+from selfrepair.agent_repair.store import (
+    AgentRepairStore,
+    InvalidRepairTransition,
+    as_dict,
+    plan_sha256,
+)
 from selfrepair.api.deps import SessionDep, get_app_sessionmaker
 
 logger = logging.getLogger(__name__)
@@ -171,6 +176,10 @@ async def approve(request: Request, job_id: str, session: SessionDep, caller: Ca
             raise HTTPException(status.HTTP_409_CONFLICT, f"the job is {row.state}: a retry needs an approved plan and a finished implementation")
         if body.retry != row.retries + 1 or body.retry > caller.settings.max_retries:
             raise HTTPException(status.HTTP_409_CONFLICT, f"retry {body.retry} is not allowed (done: {row.retries}, at most {caller.settings.max_retries})")
+    # The approval is for one exact plan: a reviewer who approved another (or
+    # an older) plan must not authorise this one (ECO-024 G2).
+    if not body.plan_sha256 or body.plan_sha256 != plan_sha256(row.plan):
+        raise HTTPException(status.HTTP_409_CONFLICT, "plan_sha256 does not match the plan SelfRepair holds: approve the plan you reviewed")
     outside = [p for p in body.scope if p not in planned and not any(p.startswith(f) for f in planned if f.endswith("/"))]
     if outside:
         raise HTTPException(_UNPROCESSABLE, f"the scope may only narrow the plan's files; not in the plan: {', '.join(outside)}")
