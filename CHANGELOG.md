@@ -4,6 +4,7 @@
 - Agent repair: approvals are bound to the exact plan (`plan_sha256` from the job must be sent to `/approve`); `{workspace}` in `SELFREPAIR_AGENT_REPAIR_CHECKS` lets checks run in a sandbox container; a replayed signed approve or draft-PR request is refused (regression test).
 
 ### Added
+- Governed repair demo (ECO-024): `tests/e2e/agent_repair` runs the agent-repair path end to end, offline, with a broken fixture repository, a deterministic stub GitPilot over HTTP, inline dispatch and checks in a no-network, read-only container; 14 cases (happy path, regression, 12 denials). Evidence: `docs/evidence/2026-12-12-governed-repair-demo.md`.
 
 - **Ecosystem catalog feed on the Space app.** `PUT /v1/catalog` (ecosystem service token only, whole-snapshot replace, public records only unless `SELFREPAIR_CATALOG_ALLOW_PRIVATE=1`) stores a read-only mirror in the new `catalog_repos` table. `GET /v1/repos`, `/v1/repos/{id}`, `/v1/repos/{id}/summary` and `/v1/catalog/status` serve it to the SPA instead of empty lists. New table only; existing tables are unchanged.
 
