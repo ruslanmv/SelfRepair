@@ -73,7 +73,7 @@ Run on 2026-12-12 at the owner's request, with `tests/e2e/agent_repair/run_varia
 
 | Part | What ran |
 |---|---|
-| Coder | GitPilot as its own server, `/repair/health` (`coder_demo: false`) and `/repair` real, at gitpilot PR #74 (`b24a5a0`) |
+| Coder | GitPilot as its own server, `/repair/health` (`coder_demo: false`) and `/repair` real, at gitpilot PR #74 (`b24a5a0`; one more sandboxed run after its review fixes at `c6e9aaa` also reached a draft PR) |
 | Model | OllaBridge Cloud (`https://app.ollabridge.com`), reached with a device token from a pairing code the owner issued; aliases `free-fast` (inspect) and `free-best` (patch, review), answered by gpt-oss-120b |
 | Planner | the deterministic plan: GitPilot's planner reads a GitHub-hosted repository, and the fixture is local |
 | SelfRepair | `ultimate` (`75e852b`), the same guarded path as above; `SELFREPAIR_AGENT_REPAIR_ALLOW_DEMO_CODER` **not** set |
@@ -88,7 +88,7 @@ Run on 2026-12-12 at the owner's request, with `tests/e2e/agent_repair/run_varia
 | 4–5 | Correct patches that git refused as "corrupt": the final newline had been stripped | "the patch does not apply" |
 | 6 | A patch whose header miscounted its lines, so git dropped the new `return` line | Sandboxed checks failed (`None is not an instance of int`); no PR |
 
-**After the fix in gitpilot PR #74** (the model sees the files it may change, diffs keep their final newline, hunk counts are recounted, a failed model call is flagged `stubbed` instead of hidden): **9 of 9 runs** went all the way, 3 of them with the Docker sandbox:
+**After the fix in gitpilot PR #74** (the model sees the files it may change, diffs keep their final newline, hunk counts are recounted, a failed model call is flagged `stubbed` instead of hidden): **9 of 9 runs** went all the way, 3 of them with the Docker sandbox (plus 1 more, sandboxed, after the review fixes):
 
 | | Result |
 |---|---|
