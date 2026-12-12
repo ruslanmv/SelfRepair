@@ -132,6 +132,9 @@ def _repair_body(row: dict[str, Any], settings: cfg.AgentRepairSettings) -> dict
     return {
         "client_id": "selfrepair", "workspace_id": str(row["org_id"]),
         "task_id": f"lr-{row['attempt_id']}-{row['retries']}"[:128], "repo_url": row["repo_url"], "branch": row["ref"] or "main",
+        # GitPilot checks out exactly this commit (older GitPilot ignores it and
+        # uses the branch head; the patch is still applied to this commit below).
+        "base_commit": row["base_commit"],
         "mode": "dry_run",            # a patch only: SelfRepair pushes and opens the draft PR itself, after LangReplay verified
         "issues": [{"id": str(case.get("id") or row["case_id"])[:64], "severity": "high",
                     "description": gp.goal_from_evidence(row["evidence"], read_only=False)[:2000],

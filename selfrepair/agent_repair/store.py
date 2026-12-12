@@ -6,6 +6,8 @@ result from a cancelled job can never overwrite the cancellation.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -89,12 +91,21 @@ class AgentRepairStore:
                                  target_id=str(row.id), ip=ip, payload=payload)
 
 
+def plan_sha256(plan: dict[str, Any] | None) -> str | None:
+    """Canonical hash of a stored plan: what a reviewer approves (ECO-024 G2)."""
+    if not plan:
+        return None
+    canonical = json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def as_dict(row: AgentRepair) -> dict[str, Any]:
     """The contract's view of a job (docs/agent-repair.md)."""
     return {
         "job_id": str(row.id), "state": row.state, "attempt_id": row.attempt_id, "case_id": row.case_id,
         "evidence_id": row.evidence_id, "repository": {"url": row.repo_url, "base_commit": row.base_commit, "ref": row.ref},
-        "coder": row.coder, "gitpilot_run_id": row.gitpilot_task_id, "plan": row.plan, "scope": row.scope,
+        "coder": row.coder, "gitpilot_run_id": row.gitpilot_task_id, "plan": row.plan,
+        "plan_sha256": plan_sha256(row.plan), "scope": row.scope,
         "patch": row.patch if row.state in ("patch_ready", "pr_draft") else None, "patch_sha256": row.patch_sha256,
         "changed_files": row.changed_files, "branch": row.branch, "static_checks": row.static_checks,
         "pr": {"url": row.pr_url, "number": row.pr_number, "draft": True} if row.pr_url else None,
