@@ -29,6 +29,17 @@ export const RepairDetail = ({ repairId, onNav, onOpenAudit }) => {
   const provenance = r.provenance;
   const sandbox = diff.data?.sandbox_result;
 
+  const last = r.last_action;
+  const running = ["queued", "running"].includes(last?.status);
+  const blockers = r.blockers || {};
+  const failure = [approve, reject, rerun, publish].find((m) => m.isError)?.error;
+
+  // The sandbox result changes when a validation run ends.
+  const refetchDiff = diff.refetch;
+  React.useEffect(() => {
+    if (last && !running) refetchDiff();
+  }, [last, running, refetchDiff]);
+
   const cost = `$${(r.cost_usd ?? 0).toFixed(3)}`;
 
   return (
@@ -39,6 +50,8 @@ export const RepairDetail = ({ repairId, onNav, onOpenAudit }) => {
           alignItems: "flex-start",
           justifyContent: "space-between",
           marginBottom: 12,
+          flexWrap: "wrap",
+          gap: 12,
         }}
       >
         <div>
@@ -85,7 +98,7 @@ export const RepairDetail = ({ repairId, onNav, onOpenAudit }) => {
             )}
           </div>
         </div>
-        <div className="row gap-2">
+        <div className="row gap-2" style={{ flexWrap: "wrap" }}>
           <button
             className="btn"
             onClick={() => onOpenAudit?.("repair", repairId)}
@@ -95,9 +108,10 @@ export const RepairDetail = ({ repairId, onNav, onOpenAudit }) => {
           <button
             className="btn"
             onClick={() => rerun.mutate(repairId)}
-            disabled={rerun.isPending}
+            disabled={rerun.isPending || Boolean(blockers.rerun_validation)}
+            title={blockers.rerun_validation || undefined}
           >
-            {rerun.isPending ? "Rerunning…" : "Rerun validation"}
+            {rerun.isPending || (running && last.kind === "rerun_validation") ? "Rerunning…" : "Rerun validation"}
           </button>
           <button
             className="btn btn-danger"
@@ -121,12 +135,37 @@ export const RepairDetail = ({ repairId, onNav, onOpenAudit }) => {
           <button
             className="btn"
             onClick={() => publish.mutate(repairId)}
-            disabled={publish.isPending}
+            disabled={publish.isPending || Boolean(blockers.publish_pr)}
+            title={blockers.publish_pr || undefined}
           >
-            {publish.isPending ? "Publishing…" : "Publish PR"}
+            {publish.isPending || (running && last.kind === "publish_pr") ? "Publishing…" : "Publish PR"}
           </button>
         </div>
       </div>
+
+      {(failure || last || r.pr_url || blockers.publish_pr) && (
+        <div className="card col gap-2" style={{ padding: 12, marginBottom: 12, fontSize: "var(--t-13)" }} role="status">
+          {failure && (
+            <span style={{ color: "var(--danger)" }}>
+              {typeof failure.detail === "string" ? failure.detail : "That didn't work. Try again."}
+            </span>
+          )}
+          {last && (
+            <span style={last.status === "failed" ? { color: "var(--danger)" } : undefined}>
+              {last.kind === "publish_pr" ? "Publish PR" : "Validation"}:{" "}
+              {last.message || (last.status === "queued" ? "waiting for the worker" : "running")}
+            </span>
+          )}
+          {r.pr_url && (
+            <a href={r.pr_url} target="_blank" rel="noreferrer">
+              Open the PR <Icon name="external" s={12} />
+            </a>
+          )}
+          {!r.pr_url && !running && blockers.publish_pr && (
+            <span className="muted">Not ready to publish: {blockers.publish_pr}</span>
+          )}
+        </div>
+      )}
 
       <div
         className="card grid-4 grid-kpi"
@@ -291,9 +330,11 @@ export const RepairDetail = ({ repairId, onNav, onOpenAudit }) => {
           )}
           {diff.data?.diff_sha && !diff.data?.diff && (
             <div className="muted">
-              Diff bytes are stored in object storage and will be served once
-              the artifact endpoint lands (M6).
+              This fix was made before fixes were saved. Scan the repository again to see it.
             </div>
+          )}
+          {diff.data?.diff && (
+            <pre className="code" style={{ margin: 0, overflowX: "auto" }}>{diff.data.diff}</pre>
           )}
         </div>
       )}

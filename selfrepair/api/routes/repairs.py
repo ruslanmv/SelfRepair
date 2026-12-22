@@ -10,9 +10,10 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
+from selfrepair.api.access import enqueue, require_role, same_origin
 from selfrepair.api.deps import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -21,6 +22,12 @@ from selfrepair.api.deps import (
     decode_cursor,
     encode_cursor,
 )
+from selfrepair.governance.repair_rules import (
+    action_in_progress,
+    publish_blocker,
+    rerun_blocker,
+)
+from selfrepair.inventory.credentials import provider_token
 from selfrepair.persistence.models import (
     Finding,
     Job,
@@ -29,15 +36,38 @@ from selfrepair.persistence.models import (
     Repair,
     RepairState,
     Repo,
+    UserRole,
 )
 from selfrepair.persistence.repositories.audit import AuditRepository
 from selfrepair.persistence.repositories.policies import PoliciesRepository
 from selfrepair.persistence.repositories.repairs import (
+    RepairDetail,
     RepairsRepository,
     RepairWithJoins,
 )
+from selfrepair.worker.repair_actions import action
 
 router = APIRouter(prefix="/v1/repairs", tags=["repairs"])
+
+# These approve, push or run code, so viewers can only look.
+write_access = [
+    Depends(same_origin),
+    Depends(
+        require_role(
+            "Only an admin or a reviewer can do this.", UserRole.ADMIN, UserRole.REVIEWER
+        )
+    ),
+]
+
+
+def _blockers(detail: RepairDetail) -> dict[str, str | None]:
+    """Why each action can't run now, or None; the console disables its button."""
+    args = (detail.repair, detail.job, detail.repo, detail.policy_decisions)
+    busy = "Already in progress." if action_in_progress(detail.repair) else None
+    return {
+        "publish_pr": busy or publish_blocker(*args),
+        "rerun_validation": busy or rerun_blocker(*args),
+    }
 
 
 def _serialize_repair(r: Repair) -> dict[str, Any]:
@@ -54,6 +84,7 @@ def _serialize_repair(r: Repair) -> dict[str, Any]:
         "pr_url": r.pr_url,
         "state": r.state.value if hasattr(r.state, "value") else r.state,
         "created_at": r.created_at.isoformat(),
+        "last_action": r.last_action,
         "cost_usd": float(r.cost_usd) if r.cost_usd is not None else 0.0,
     }
 
@@ -198,6 +229,7 @@ async def get_repair(
         "finding": _serialize_finding_lite(detail.finding),
         "job": _serialize_job_lite(detail.job),
         "repo": _serialize_repo_lite(detail.repo),
+        "blockers": _blockers(detail),
         "policy_decisions": [
             _serialize_policy(d) for d in detail.policy_decisions
         ],
@@ -225,7 +257,7 @@ async def get_repair_diff(
     return {
         "repair_id": str(detail.repair.id),
         "diff_sha": detail.repair.diff_sha,
-        "diff": None,
+        "diff": (detail.repair.patch or {}).get("diff"),
         "sandbox_result": detail.repair.sandbox_result,
     }
 
@@ -280,7 +312,7 @@ class DecisionBody(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
-@router.post("/{repair_id}/approve")
+@router.post("/{repair_id}/approve", dependencies=write_access)
 async def approve_repair(
     repair_id: uuid.UUID,
     body: DecisionBody,
@@ -316,7 +348,7 @@ async def approve_repair(
     }
 
 
-@router.post("/{repair_id}/reject")
+@router.post("/{repair_id}/reject", dependencies=write_access)
 async def reject_repair(
     repair_id: uuid.UUID,
     body: DecisionBody,
@@ -353,69 +385,65 @@ async def reject_repair(
     }
 
 
+async def _start(
+    kind: str,
+    repair_id: uuid.UUID,
+    ctx: CtxDep,
+    session: SessionDep,
+    request: Request,
+) -> dict[str, Any]:
+    """Queue a worker action, or say why it can't run."""
+    # Locked, so a double click starts one.
+    await session.get(Repair, repair_id, with_for_update=True)
+    detail = await RepairsRepository(session).detail_for_org(repair_id, ctx.org_id)
+    if detail is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="repair not found"
+        )
+    repair, repo = detail.repair, detail.repo
+    blocked = _blockers(detail)[kind]
+    if blocked is None and kind == "publish_pr":
+        if not await provider_token(session, ctx.org_id, repo.provider):
+            blocked = (
+                "Connect an account with write access first: "
+                f"Repos > Connect repo > {repo.provider}."
+            )
+    if blocked:
+        raise HTTPException(status.HTTP_409_CONFLICT, blocked)
+    repair.last_action = action(kind, "queued")
+    await AuditRepository(session).record(
+        org_id=ctx.org_id,
+        actor=ctx.actor or "console",
+        action=f"repair.{kind}",
+        target_type="repair",
+        target_id=str(repair_id),
+    )
+    await session.commit()
+    if not await enqueue(request, kind, str(repair_id)):
+        message = "The background worker isn't reachable, so nothing was started."
+        repair.last_action = action(kind, "failed", message)
+        await session.commit()
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, message)
+    return {"repair_id": str(repair_id), "status": "queued"}
+
+
 @router.post(
-    "/{repair_id}/rerun-validation", status_code=status.HTTP_202_ACCEPTED
+    "/{repair_id}/rerun-validation",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=write_access,
 )
 async def rerun_validation(
-    repair_id: uuid.UUID,
-    ctx: CtxDep,
-    session: SessionDep,
-    request: Request,
+    repair_id: uuid.UUID, ctx: CtxDep, session: SessionDep, request: Request
 ) -> dict[str, Any]:
-    detail = await RepairsRepository(session).detail_for_org(
-        repair_id, ctx.org_id
-    )
-    if detail is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="repair not found"
-        )
-    await AuditRepository(session).record(
-        org_id=ctx.org_id,
-        actor=ctx.actor or "console",
-        action="repair.rerun_validation",
-        target_type="repair",
-        target_id=str(repair_id),
-    )
-    await session.commit()
-    queue = getattr(request.app.state, "queue", None)
-    if queue is not None:
-        try:
-            await queue.enqueue_job(
-                "rerun_validation", str(repair_id)
-            )
-        except Exception:
-            pass
-    return {"repair_id": str(repair_id), "status": "queued"}
+    return await _start("rerun_validation", repair_id, ctx, session, request)
 
 
 @router.post(
-    "/{repair_id}/publish-pr", status_code=status.HTTP_202_ACCEPTED
+    "/{repair_id}/publish-pr",
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=write_access,
 )
 async def publish_pr(
-    repair_id: uuid.UUID,
-    ctx: CtxDep,
-    session: SessionDep,
-    request: Request,
+    repair_id: uuid.UUID, ctx: CtxDep, session: SessionDep, request: Request
 ) -> dict[str, Any]:
-    detail = await RepairsRepository(session).detail_for_org(
-        repair_id, ctx.org_id
-    )
-    if detail is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="repair not found"
-        )
-    await AuditRepository(session).record(
-        org_id=ctx.org_id,
-        actor=ctx.actor or "console",
-        action="repair.publish_pr",
-        target_type="repair",
-        target_id=str(repair_id),
-    )
-    await session.commit()
-    queue = getattr(request.app.state, "queue", None)
-    if queue is not None:
-        try:
-            await queue.enqueue_job("publish_pr", str(repair_id))
-        except Exception:
-            pass
-    return {"repair_id": str(repair_id), "status": "queued"}
+    return await _start("publish_pr", repair_id, ctx, session, request)

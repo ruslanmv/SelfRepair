@@ -156,9 +156,13 @@ def mask(secret: str) -> str:
 
 
 def _local_http(scheme: str, hostname: str) -> bool:
-    """Development may call a loopback HTTP service. HTTPS loopback stays blocked."""
+    """Development may call a loopback HTTP service. HTTPS loopback stays blocked.
+
+    So may a server on its user's own computer (``SELFREPAIR_LOCAL_SERVICES=1``,
+    set by ``make start``), which otherwise keeps every production check.
+    """
     return (
-        _dev_fallback_allowed()
+        (_dev_fallback_allowed() or os.environ.get("SELFREPAIR_LOCAL_SERVICES") == "1")
         and scheme == "http"
         and hostname in {"localhost", "127.0.0.1", "::1"}
     )

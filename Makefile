@@ -73,6 +73,22 @@ FRONTEND_PORT ?= 3000
 API_PORT_FILE = $(PIDS_DIR)/api.port
 FRONTEND_PORT_FILE = $(PIDS_DIR)/frontend.port
 API_WAIT ?= 60
+# Local runs accept sign-ups from the console; the first account is the admin.
+# Turn off with SELFREPAIR_ALLOW_SIGNUP=0. Outside make, production is closed.
+# Folders the "Connect repo" wizard may browse for local repositories: your home
+# and the folder holding this checkout. Override in local.mk (separate with ":").
+LOCAL_REPO_ROOTS ?= $(HOME):$(abspath ..)
+# Key that encrypts saved access tokens; created once, git-ignored.
+SECRET_KEY_FILE = state/secret.key
+# Shell snippet: settings shared by the API and the worker for local runs.
+LOCAL_ENV_SH = export SELFREPAIR_LOCAL_REPO_ROOTS="$${SELFREPAIR_LOCAL_REPO_ROOTS-$(LOCAL_REPO_ROOTS)}"; \
+  export SELFREPAIR_LOCAL_SERVICES="$${SELFREPAIR_LOCAL_SERVICES-1}"; \
+  if [ -z "$$SELFREPAIR_SECRET_KEY$$SESSION_SECRET" ]; then \
+    mkdir -p $(dir $(SECRET_KEY_FILE)); \
+    [ -s $(SECRET_KEY_FILE) ] || (umask 077; $(PORT_PYTHON) -c 'import secrets; print(secrets.token_hex(32))' > $(SECRET_KEY_FILE)); \
+    export SELFREPAIR_SECRET_KEY=$$(cat $(SECRET_KEY_FILE)); \
+  fi
+SIGNUP_ENV = SELFREPAIR_ALLOW_SIGNUP="$${SELFREPAIR_ALLOW_SIGNUP:-1}"
 # Watch only the API package for --reload. Watching the whole repo (.venv,
 # frontend/node_modules) is slow on WSL's /mnt/c: the reloader then takes
 # over 30s to exit on `make stop`, holding the port.
@@ -122,7 +138,7 @@ reset: stop ## Remove .venv (stops services first)
 # `make start` is the one command devs run to bring up the whole stack.
 # Order matters: backend first so the frontend dev server can proxy /api
 # without hitting connection-refused errors during HMR boot.
-start: stop ## Start backend (API + worker), then frontend (busy port: next free one)
+start: stop _ensure-deps ## Start database, API + worker, then frontend (busy port: next free one)
 	@$(MAKE) --no-print-directory start-backend
 	@$(MAKE) --no-print-directory _wait-backend
 	@$(MAKE) --no-print-directory start-frontend
@@ -136,6 +152,21 @@ start: stop ## Start backend (API + worker), then frontend (busy port: next free
 	@echo "  make status    see what's running"
 	@echo "  make stop      stop everything"
 
+# Without its own Postgres the API falls back to localhost:5432, which may be
+# another project's database. Skipped when SELFREPAIR_DATABASE_URL is set.
+_ensure-deps:
+	@if [ -z "$$SELFREPAIR_DATABASE_URL" ] && \
+	  { [ -z "$$($(COMPOSE_PG_PORT))" ] || [ -z "$$($(COMPOSE_REDIS_PORT))" ]; }; then \
+	  echo "Starting SelfRepair's Postgres + Redis..."; \
+	  $(MAKE) --no-print-directory start-deps || \
+	    echo "\033[33mCould not start the database;\033[0m sign-in and sign-up won't work until 'make start-deps' succeeds."; \
+	elif [ -z "$$SELFREPAIR_DATABASE_URL$(DB_URL)" ] && [ -x "$(VENV_BIN)/alembic" ]; then \
+	  $(MAKE) --no-print-directory migrate || \
+	    echo "\033[33mCould not update the database;\033[0m run 'make migrate' to see why."; \
+	fi
+
+.PHONY: _ensure-deps
+
 start-backend: ## Start API (uvicorn) + worker (arq) in the background
 	@if [ ! -x "$(VENV_BIN)/uvicorn" ]; then \
 	  echo "\033[31mBackend not installed.\033[0m Run: make install-backend"; \
@@ -146,14 +177,14 @@ start-backend: ## Start API (uvicorn) + worker (arq) in the background
 	  exit 1; \
 	fi
 	@mkdir -p $(LOGS_DIR) $(PIDS_DIR)
-	@$(DEPS_ENV_SH); \
+	@$(DEPS_ENV_SH); $(LOCAL_ENV_SH); \
 	PORT=$$($(FREE_PORT) $(API_PORT)) || exit 1; \
 	if [ "$$PORT" != "$(API_PORT)" ]; then \
 	  echo "\033[33mPort $(API_PORT) is in use;\033[0m the API uses :$$PORT instead."; \
 	fi; \
 	echo $$PORT > $(API_PORT_FILE); \
 	echo "Starting API on :$$PORT..."; \
-	nohup $(VENV_BIN)/uvicorn selfrepair.api.main:app \
+	$(SIGNUP_ENV) nohup $(VENV_BIN)/uvicorn selfrepair.api.main:app \
 	  --host 0.0.0.0 --port $$PORT --reload $(RELOAD_DIRS) \
 	  > $(LOGS_DIR)/api.log 2>&1 & echo $$! > $(API_PID); \
 	echo "Starting Arq worker..."; \
@@ -378,11 +409,11 @@ migrate-rev: ## Generate a new migration (use M="message")
 # ============== Foreground run targets (no PID tracking) ==============
 
 run-api: ## Run API in the foreground (Ctrl-C to stop)
-	@$(DEPS_ENV_SH); \
-	exec $(VENV_BIN)/uvicorn selfrepair.api.main:app --host 0.0.0.0 --port $(API_PORT) --reload $(RELOAD_DIRS)
+	@$(DEPS_ENV_SH); $(LOCAL_ENV_SH); \
+	$(SIGNUP_ENV) exec $(VENV_BIN)/uvicorn selfrepair.api.main:app --host 0.0.0.0 --port $(API_PORT) --reload $(RELOAD_DIRS)
 
 run-worker: ## Run worker in the foreground
-	@$(DEPS_ENV_SH); \
+	@$(DEPS_ENV_SH); $(LOCAL_ENV_SH); \
 	exec $(VENV_BIN)/arq selfrepair.worker.main.WorkerSettings
 
 # ============== Docker (full stack) ==============

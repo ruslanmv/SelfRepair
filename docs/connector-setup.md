@@ -1,24 +1,50 @@
-# Guided connector setup (Fleet > Settings)
+# Connections
 
-The **Connected services** section in the React console is the place to
-configure **OllaBridge Cloud**, **GitPilot**, and **MatrixLab**. The
-**Connections** page uses the same wizard and the same saved records.
+Connect SelfRepair to your AI services in **Connections**. Only an admin can change them. All of them are optional.
 
-Choose a provider, configure authentication, then verify. A green
-**Connected** state means the credential was accepted by that service.
-It does not mean a repair or a sandbox job has already run. Health-only
-results are shown as **Reachable**.
+| Service | What it does | Where it runs |
+|---|---|---|
+| [OllaBridge Local](#ollabridge-local) | AI models | Your computer |
+| [OllaBridge Cloud](#ollabridge-cloud-device-pairing) | AI models | Online |
+| [GitPilot](#gitpilot) | Writes code changes | Online or your computer |
+| [MatrixLab](#matrixlab) | Tests patches in a sandbox | Online or your computer |
 
-Both deployments expose the same `/v1/connections` API:
+## OllaBridge Local
 
-| Deployment | Where the routes live | Where secrets are stored |
-| --- | --- | --- |
-| Full FastAPI backend | `selfrepair/api/routes/connections.py` | Postgres `service_connection.secret_enc` (Fernet), one row per organization and provider |
-| Hugging Face Space | `deploy/huggingface/webapp/api_v1.py` | The Space database `connections.api_key_enc` (Fernet), one row per user and provider |
+Use the AI models from the [OllaBridge](https://github.com/ruslanmv/ollabridge) running on the same computer as SelfRepair.
 
-The pairing rules, URL checks, and probes are one module:
-`deploy/huggingface/webapp/connector_service.py`. The full backend loads
-that same file through `selfrepair.connectors.service`.
+1. Start OllaBridge.
+2. Start SelfRepair with `make start`.
+3. Open **Connections**. The OllaBridge Local card shows **Running**.
+4. Choose **Connect**, check the model, then **Connect** again.
+
+```mermaid
+flowchart TB
+    call["SelfRepair needs AI"] --> connected{"OllaBridge Local<br/>connected?"}
+    connected -->|No| other["OllaBridge Cloud, or the<br/>server's own settings"]
+    connected -->|Yes| running{"Is it running?"}
+    running -->|Yes| use["Uses your chosen model"]
+    running -->|No| fail["The AI step fails.<br/>Nothing goes to the cloud"]
+
+    classDef yours fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
+    classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    classDef halt fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
+    class call,connected,running,other core
+    class use good
+    class fail halt
+```
+
+**Choosing a model.** The list has two groups:
+
+- **On this computer:** your code stays on your machine. SelfRepair suggests one of these.
+- **Through another service:** OllaBridge passes your code on to that service.
+
+**If it isn't found,** check that OllaBridge is running, then choose **Check again**. For another port, enter its address, such as `http://localhost:11500`. If OllaBridge asks for a key, use the one it prints when it starts.
+
+The address must be this computer. The card is off on servers, unless `SELFREPAIR_LOCAL_SERVICES=1` is set.
+
+**What uses it:** pull request reviews with the `llm` or `deepagents` [engine](reviewer/configuration.md), and AI repair suggestions over [JSON-RPC](api.md#json-rpc) when `SELFREPAIR_ORG_ID` is set. Scans don't use AI.
 
 ## OllaBridge Cloud: device pairing
 
@@ -30,7 +56,7 @@ This matches the OllaBridge Cloud contract in `ollabridge-cloud`:
    `ABCD-1234` (four letters, four digits, about 10 minutes). That code is
    already linked to the signed-in account. SelfRepair does not generate
    codes and does not know the remaining time.
-3. In SelfRepair, open **Fleet > Settings** (or **Connections**) and choose
+3. In SelfRepair, open **Connections** and choose
    **OllaBridge Cloud > Configure**.
 4. Choose **Device pairing**, paste the code, and select **Pair & verify**.
 5. The SelfRepair backend sends the code to the fixed URL
@@ -64,12 +90,37 @@ The dashboard origin used for pairing is `https://app.ollabridge.com`.
 
 1. Choose **GitPilot > Configure**.
 2. Set the HTTPS service root, for example `https://ruslanmv-gitpilot.hf.space`.
-   Local HTTP is accepted only for `localhost` when development mode is on.
+   `http://localhost` also works when SelfRepair was started with `make start`.
 3. Paste the service access token if GitPilot requires one. Leave it blank
    on a later save to keep the current token.
 4. **Save & test** checks `/health` (then `/v1/health`). **Reachable** means
    the process answered. It does **not** mean a repair ran.
 5. **Test** repeats that check. **Disconnect** deletes the stored token.
+
+### GitPilot on your computer
+
+SelfRepair, GitPilot and OllaBridge are separate apps. Install them in any order,
+then start them in this one:
+
+```mermaid
+flowchart LR
+    ob["1. OllaBridge"] --> gp["2. GitPilot"] --> sr["3. SelfRepair"] --> link["4. Enter GitPilot's<br/>address in Connections"]
+
+    classDef yours fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
+    classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    classDef halt fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
+    class ob,gp,sr core
+    class link yours
+```
+
+- Start GitPilot with `GITPILOT_CODER_DEMO=false`. Its demo coder is on by
+  default, and agent repair refuses demo output.
+- Use the address GitPilot prints. Its port changes when 8000 is busy.
+- GitPilot chooses its own model with `GITPILOT_OLLABRIDGE_MODEL`. The model you
+  pick in SelfRepair doesn't change it.
+
+### How SelfRepair calls it
 
 Repair workflows call `POST {base}/repair` with the saved URL and token:
 
@@ -112,6 +163,7 @@ Environment fallback, when no saved row exists:
 | --- | --- |
 | Not configured | No saved check yet |
 | Pairing | A pairing request is in progress (not stored after it finishes) |
+| Running | OllaBridge Local was found but isn't connected yet |
 | Connected | OllaBridge accepted the credential on `/v1/models`, or a protected health route rejected an anonymous call and accepted the token |
 | Reachable | The service answered a health or capabilities request. No repair or sandbox job ran |
 | Needs attention | The last check failed or the credential was rejected |
@@ -120,6 +172,19 @@ Environment fallback, when no saved row exists:
 
 **Last success** is the last check that reached the service. **Last attempt**
 is the last check of any outcome. Nothing is polled in the background.
+
+## Where settings are kept
+
+Both deployments expose the same `/v1/connections` API:
+
+| Deployment | Routes | Secrets |
+| --- | --- | --- |
+| Full server | `selfrepair/api/routes/connections.py` | Postgres `service_connection.secret_enc`, one row per organization and service |
+| Hugging Face Space | `deploy/huggingface/webapp/api_v1.py` | The Space database `connections.api_key_enc`, one row per user and service |
+
+Secrets are encrypted with Fernet. The pairing rules, URL checks and probes are
+shared: `deploy/huggingface/webapp/connector_service.py`. OllaBridge Local exists
+only on the full server, in `selfrepair/connectors/ollabridge_local.py`.
 
 ## Secrets and production settings
 
@@ -130,6 +195,7 @@ Do not put tokens in the browser, in git, or in `credential_ref` fields.
 | --- | --- |
 | `SELFREPAIR_SECRET_KEY` | Fernet key material for connector secrets. `SESSION_SECRET` is the fallback. Required in production before a new token can be saved. |
 | `SELFREPAIR_ENV` | `production` outside development. `dev`, `test`, `local`, or `ci` enables the local HTTP and dev-only encryption fallback. |
+| `SELFREPAIR_LOCAL_SERVICES` | `1` allows `http://localhost` connections. Set by `make start`; leave empty on a server. |
 | `SELFREPAIR_INSECURE_COOKIES` | `1` only for local HTTP. Also enables the dev encryption fallback. |
 | `SELFREPAIR_ORG_ID` | Organization whose saved connectors the CLI and healing loop should read. |
 | `SELFREPAIR_DATABASE_URL` | Postgres URL for the full backend, including `service_connection`. |
@@ -156,8 +222,9 @@ treated as missing; replace the token. Do not log the previous value.
   The Space uses `SameSite=None` so the Hugging Face iframe can send the
   cookie; the origin check is what stops another site from posting a pairing
   code or a token.
-- Service URLs must be HTTPS, without userinfo, query, or fragment. Literal
-  private, loopback, and link-local addresses are rejected. Before a probe,
+- Service URLs must be HTTPS, without userinfo, query, or fragment. The one
+  exception is this computer's own address, and only with
+  `SELFREPAIR_LOCAL_SERVICES=1` or in development mode. Literal private, loopback, and link-local addresses are rejected. Before a probe,
   DNS answers that point at those ranges are rejected and redirects are not
   followed. Pairing always uses the fixed OllaBridge host.
 - Audit rows record the provider and the status word. They do not record

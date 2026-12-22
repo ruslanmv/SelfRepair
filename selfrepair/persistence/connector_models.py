@@ -39,6 +39,8 @@ class ServiceConnection(Base):
     provider: Mapped[str] = mapped_column(String(32), nullable=False)
     base_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     secret_enc: Mapped[str | None] = mapped_column(Text)
+    # The model to ask for (OllaBridge Local).
+    model: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
     detail: Mapped[str] = mapped_column(Text, nullable=False, default="")
     auth_method: Mapped[str | None] = mapped_column(String(32))

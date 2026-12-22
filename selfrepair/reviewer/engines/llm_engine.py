@@ -36,6 +36,7 @@ import httpx
 
 from selfrepair.ci.redaction import redact_code
 from selfrepair.config.repo_config import ReviewerConfig
+from selfrepair.connectors.runtime import ResolvedService
 from selfrepair.reviewer.schemas import (
     DiffFile,
     DiffSet,
@@ -117,7 +118,15 @@ class LLMReviewEngine:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         fallback_model: str | None = None,
+        connection: ResolvedService | None = None,
     ) -> None:
+        # What the organization connected in the console wins over the
+        # environment, key included, so no key is sent to the wrong gateway.
+        if connection is not None:
+            url, api_key = connection.base_url, connection.token or ""
+            if connection.model:
+                model, fallback_model = connection.model, ""
+        self._connection = connection
         self._url = (url or _first_env(
             "SELFREPAIR_REVIEW_LLM_URL", "SELFREPAIR_OLLABRIDGE_URL",
             "OLLABRIDGE_BASE_URL", "OPENAI_BASE_URL",
@@ -139,6 +148,8 @@ class LLMReviewEngine:
         return self._model
 
     def review(self, event: ReviewEvent, diff: DiffSet, config: ReviewerConfig) -> ReviewReport:
+        if self._connection is not None and not self._connection.base_url:
+            raise EngineUnavailable(self._connection.detail or "OllaBridge is not usable")
         if not self._url:
             raise EngineUnavailable("review model URL is not configured (SELFREPAIR_REVIEW_LLM_URL)")
         if not self._model:

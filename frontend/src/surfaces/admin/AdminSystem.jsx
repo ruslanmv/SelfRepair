@@ -83,6 +83,7 @@ export function AdminSystem() {
   const u = d.users || {};
   const b = d.backends || {};
   const signups = d.recent_signups || [];
+  const hasUsernames = signups.some((s) => s.username);
 
   return (
     <div className="page-fade" style={{ padding: "16px 20px" }}>
@@ -107,7 +108,7 @@ export function AdminSystem() {
         }}
       >
         <StatCard label="Users" value={u.total ?? 0} />
-        <StatCard label="Verified" value={u.verified ?? 0} />
+        {u.verified != null && <StatCard label="Verified" value={u.verified} />}
         <StatCard label="Active" value={u.active ?? 0} />
         <StatCard label="Admins" value={u.admins ?? 0} />
         <StatCard label="Messages" value={d.messages ?? 0} />
@@ -149,7 +150,7 @@ export function AdminSystem() {
               <thead>
                 <tr>
                   <th>Email</th>
-                  <th style={{ width: 160 }}>Username</th>
+                  {hasUsernames && <th style={{ width: 160 }}>Username</th>}
                   <th style={{ width: 200 }}>Created</th>
                 </tr>
               </thead>
@@ -157,7 +158,7 @@ export function AdminSystem() {
                 {signups.map((s) => (
                   <tr key={s.id}>
                     <td style={{ fontWeight: 600 }}>{s.email}</td>
-                    <td className="mono muted">@{s.username}</td>
+                    {hasUsernames && <td className="mono muted">@{s.username}</td>}
                     <td className="muted">{fmtDate(s.created_at)}</td>
                   </tr>
                 ))}

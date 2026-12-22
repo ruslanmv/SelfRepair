@@ -8,7 +8,7 @@
 .connector-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border: 1px solid var(--hairline-strong); border-radius: 9px; background: var(--bg-elev-2); padding: 10px 14px; font-size: 12px; margin-bottom: 14px; color: var(--fg-muted); }
 .connector-summary > span:first-child { color: var(--fg); font-weight: 600; }
 .connector-summary-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; background: var(--ok); margin-right: 5px; }
-.connector-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.connector-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px,1fr)); gap: 14px; }
 .connector-card { min-width: 0; border: 1px solid var(--hairline-strong); border-radius: 12px; background: var(--bg-elev-1); padding: 19px; display: flex; flex-direction: column; transition: border-color .15s ease, transform .15s ease; }
 .connector-card:hover { border-color: color-mix(in srgb, var(--brand) 46%, var(--hairline-strong)); transform: translateY(-1px); }
 .connector-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-bottom: 18px; }
@@ -136,3 +136,9 @@
 .settings-scm-form :is(input,select):focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 @media (max-width: 900px) { .settings-account-card { grid-template-columns: repeat(2,minmax(0,1fr)); } .settings-scm-form { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 600px) { .settings-account-card { grid-template-columns: 1fr; gap: 13px; } .settings-scm-form { grid-template-columns: 1fr; } .settings-scm-row { flex-wrap: wrap; } .settings-source-control summary span { display: block; margin: 6px 0 0; } }
+.connector-logo-ollabridge_local { background: linear-gradient(145deg, #2fa36b, #1c4f6b); }
+.ollalocal-state { display: flex; align-items: center; gap: 10px; padding: 11px 13px; margin-bottom: 14px; border: 1px solid var(--hairline-strong); border-radius: 10px; font-size: 13px; }
+.ollalocal-state .btn { margin-left: auto; flex-shrink: 0; }
+.ollalocal-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg-muted); flex-shrink: 0; }
+.ollalocal-state.is-ok .ollalocal-dot { background: var(--ok); }
+.ollalocal-warn { color: var(--warn); }

@@ -4,9 +4,14 @@ SelfRepair Repo can clone and modify repositories, so safety is a product requir
 
 ## Supported versions
 
-Security fixes are applied to the latest released minor version and the `main` branch.
+Security fixes are applied to the latest released minor version and the `master` branch.
 
 ## Safe defaults
+
+In the console, every fix waits for approval and is published only as a draft. See
+[safety and approvals](docs/safety.md), including its known limits.
+
+For the command line:
 
 - `DRY_RUN=true` by default.
 - `ALLOW_AUTOFIX_PR=false` by default.

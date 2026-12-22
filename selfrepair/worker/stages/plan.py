@@ -75,6 +75,7 @@ async def plan_stage(ctx: StageContext) -> StageResult:
                 "plan": plan,
                 "fixer_id": fixer.id,
                 "policy_outcome": decision.outcome.value,
+                "policy_rule": decision.rule_id,
                 "requires_approval": decision.requires_approval,
             }
         )

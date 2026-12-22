@@ -9,11 +9,21 @@ import {
   saveConnection,
   testConnection,
 } from "../api/connections.js";
+import { LOCAL_ID, OllaBridgeLocalSetup, useLocalOllaBridge } from "./OllaBridgeLocal.jsx";
 
 const CLOUD_URL = "https://app.ollabridge.com";
 const CLOUD_API_URL = `${CLOUD_URL}/v1`;
 
 const PROVIDERS = [
+  {
+    id: LOCAL_ID,
+    label: "OllaBridge Local",
+    initials: "O",
+    category: "AI gateway",
+    description: "Use the AI from the OllaBridge running on this computer. While connected, it replaces the cloud.",
+    hint: "",
+    defaultUrl: "http://localhost:11435/v1",
+  },
   {
     id: "ollabridge",
     label: "OllaBridge Cloud",
@@ -44,6 +54,11 @@ const PROVIDERS = [
 ];
 
 const BY_ID = Object.fromEntries(PROVIDERS.map((p) => [p.id, p]));
+
+// Servers that can't reach the user's computer don't offer OllaBridge Local.
+function isOffered(provider, rows) {
+  return provider.id !== LOCAL_ID || Boolean(rows.find((c) => c.provider === LOCAL_ID)?.available);
+}
 
 function errorMessage(error) {
   const detail = error?.detail;
@@ -225,7 +240,7 @@ function ConnectorWizard({ initialProvider, connections, onClose, onChanged }) {
           <div className="connector-dialog-body">
             <p className="connector-section-label">Select the service you want to connect</p>
             <div className="connector-choices">
-              {PROVIDERS.map((p) => {
+              {PROVIDERS.filter((p) => isOffered(p, connections)).map((p) => {
                 const c = connections.find((item) => item.provider === p.id);
                 return (
                   <button key={p.id} className="connector-choice" onClick={() => choose(p.id)}>
@@ -247,7 +262,21 @@ function ConnectorWizard({ initialProvider, connections, onClose, onChanged }) {
           </div>
         )}
 
-        {step === 1 && provider && (
+        {step === 1 && providerId === LOCAL_ID && (
+          <OllaBridgeLocalSetup
+            existing={existing}
+            onCancel={onClose}
+            onConnected={(response) => {
+              setBaseUrl(response.base_url);
+              setResult(response);
+              setStep(2);
+              qc.invalidateQueries({ queryKey: ["connections"] });
+              onChanged?.();
+            }}
+          />
+        )}
+
+        {step === 1 && provider && providerId !== LOCAL_ID && (
           <form onSubmit={submit}>
             <div className="connector-dialog-body">
               <div className="connector-provider-heading">
@@ -372,13 +401,17 @@ export function ConnectorHub() {
     mutationFn: disconnectConnection,
     onSuccess: (_, provider) => {
       setConfirmProvider(null);
-      setNotice(`${BY_ID[provider]?.label || provider} credentials removed.`);
+      setNotice(`${BY_ID[provider]?.label || provider} disconnected.`);
       qc.invalidateQueries({ queryKey: ["connections"] });
       qc.invalidateQueries({ queryKey: ["integrations"] });
     },
     onError: (error) => setNotice(errorMessage(error)),
   });
   const rows = Array.isArray(connections.data) ? connections.data : [];
+  const localRow = rows.find((c) => c.provider === LOCAL_ID);
+  const localConnected = ["ok", "error"].includes(localRow?.status);
+  const localFound = useLocalOllaBridge(Boolean(localRow?.available) && !localConnected);
+  const localRunning = !localConnected && localFound.data?.running;
   const connectedCount = rows.filter((c) => statusLabel(c) === "Connected").length;
   const reachableCount = rows.filter((c) => statusLabel(c) === "Reachable").length;
 
@@ -407,13 +440,19 @@ export function ConnectorHub() {
       )}
       {!connections.isError && (
         <div className="connector-card-grid">
-          {PROVIDERS.map((p) => {
+          {PROVIDERS.filter((p) => isOffered(p, rows)).map((p) => {
+            const isLocal = p.id === LOCAL_ID;
             const conn = rows.find((c) => c.provider === p.id);
+            const canRemove = isLocal ? localConnected : conn?.has_secret;
             return (
               <article className="connector-card" key={p.id}>
                 <div className="connector-card-top">
                   <span className={`connector-logo connector-logo-${p.id}`}>{p.initials}</span>
-                  <Pill tone={statusTone(conn)} dot>{statusLabel(conn)}</Pill>
+                  {isLocal && localRunning ? (
+                    <Pill tone="info" dot>Running</Pill>
+                  ) : (
+                    <Pill tone={statusTone(conn)} dot>{statusLabel(conn)}</Pill>
+                  )}
                 </div>
                 <div className="connector-card-type">{p.category}</div>
                 <h3>{p.label}</h3>
@@ -421,7 +460,15 @@ export function ConnectorHub() {
                 <div className="connector-card-endpoint" title={conn?.base_url || p.defaultUrl}>
                   <span>Endpoint</span><code>{conn?.base_url || p.defaultUrl}</code>
                 </div>
-                {conn?.detail && <p className="connector-card-detail">{conn.detail}</p>}
+                {isLocal && localConnected && conn.model && (
+                  <div className="connector-card-endpoint" title={conn.model}>
+                    <span>Model</span><code>{conn.model}</code>
+                  </div>
+                )}
+                {isLocal && localRunning && (
+                  <p className="connector-card-detail">OllaBridge is running on this computer.</p>
+                )}
+                {conn?.detail && !(isLocal && localRunning) && <p className="connector-card-detail">{conn.detail}</p>}
                 {(conn?.last_checked_at || conn?.last_attempted_at) && (
                   <p className="connector-card-meta">
                     {conn.last_checked_at ? `Last success ${formatWhen(conn.last_checked_at)}` : "No successful check yet"}
@@ -430,12 +477,12 @@ export function ConnectorHub() {
                 )}
                 <div className="connector-card-actions">
                   <button className="btn btn-primary" onClick={() => { setNotice(""); setWizardProvider(p.id); }}>
-                    <Icon name="settings" s={14} /> {conn?.has_secret || conn?.last_checked_at ? "Manage" : "Configure"}
+                    <Icon name="settings" s={14} /> {canRemove ? "Manage" : isLocal ? "Connect" : conn?.last_checked_at ? "Manage" : "Configure"}
                   </button>
-                  <button className="btn" disabled={test.isPending || !conn} onClick={() => { setNotice(""); test.mutate(p.id); }} aria-label={`Test ${p.label}`}>
+                  <button className="btn" disabled={test.isPending || !conn || (isLocal && !localConnected)} onClick={() => { setNotice(""); test.mutate(p.id); }} aria-label={`Test ${p.label}`}>
                     <Icon name="retry" s={14} /> Test
                   </button>
-                  {conn?.has_secret && <button className="connector-remove" onClick={() => setConfirmProvider(p.id)}>Disconnect</button>}
+                  {canRemove && <button className="connector-remove" onClick={() => setConfirmProvider(p.id)}>Disconnect</button>}
                 </div>
               </article>
             );
@@ -452,7 +499,7 @@ export function ConnectorHub() {
         <div className="connector-overlay">
           <section className="connector-confirm" role="alertdialog" aria-modal="true" aria-labelledby="disconnect-title" aria-describedby="disconnect-desc">
             <h3 id="disconnect-title">Disconnect {BY_ID[confirmProvider]?.label}?</h3>
-            <p id="disconnect-desc">This removes the saved token and resets the connection. You can configure it again later.</p>
+            <p id="disconnect-desc">{confirmProvider === LOCAL_ID ? "SelfRepair will use OllaBridge Cloud, or the server's own AI settings, if there are any." : "This removes the saved token and resets the connection. You can configure it again later."}</p>
             <div className="connector-confirm-actions">
               <button className="btn" autoFocus onClick={() => setConfirmProvider(null)} disabled={disconnect.isPending}>Cancel</button>
               <button className="btn connector-danger-btn" onClick={() => disconnect.mutate(confirmProvider)} disabled={disconnect.isPending}>{disconnect.isPending ? "Disconnecting…" : "Disconnect"}</button>

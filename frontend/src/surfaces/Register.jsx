@@ -15,20 +15,20 @@ const inputStyle = {
 
 const labelStyle = { display: "block", fontSize: 12, margin: "12px 0 6px" };
 
-// Only the Hugging Face Space serves /v1/auth/register. The main SelfRepair API
-// has no self-service sign-up (an admin creates accounts), so it answers 404:
-// say that instead of showing a bare "Not Found".
-function signupUnavailableMessage(email) {
-  const message =
-    "This server doesn't offer self-service sign-up. Ask an administrator " +
-    "to create your account, then sign in.";
-  if (!import.meta.env.DEV) return message;
-  return `${message} Locally: make bootstrap-admin ADMIN_EMAIL=${
-    email || "you@example.com"
-  }`;
+// The main API answers 403 with its own message when sign-up is off. A server
+// without the endpoint answers 404: say that instead of a bare "Not Found".
+const SIGNUP_UNAVAILABLE =
+  "This server doesn't offer self-service sign-up. Ask an administrator " +
+  "to create your account, then sign in.";
+
+function signupError(err) {
+  if (err?.status === 404 || err?.status === 405) return SIGNUP_UNAVAILABLE;
+  // FastAPI validation errors carry a list instead of a message.
+  const detail = Array.isArray(err?.detail) ? err.detail[0]?.msg : err?.detail;
+  return String(detail || err?.message || "Could not create account.");
 }
 
-export function Register({ onLogin }) {
+export function Register({ onLogin, onRegistered }) {
   const [username, setUsername] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -48,13 +48,18 @@ export function Register({ onLogin }) {
     setBusy(true);
     try {
       const res = await register({ username, email, password });
+      if (res.status === "active") {
+        // No email verification on this server: the account is ready to use.
+        onRegistered(
+          res.role === "admin"
+            ? "Your admin account is ready. Sign in to continue."
+            : "Your account is ready. Sign in to continue.",
+        );
+        return;
+      }
       setSent({ email: res.email || email, delivery: res.delivery });
     } catch (err) {
-      if (err?.status === 404 || err?.status === 405) {
-        setError(signupUnavailableMessage(email));
-      } else {
-        setError(String(err?.detail || err?.message || "Could not create account."));
-      }
+      setError(signupError(err));
     } finally {
       setBusy(false);
     }

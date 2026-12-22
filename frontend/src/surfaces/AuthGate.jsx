@@ -75,7 +75,7 @@ export function AuthGate({ onLoggedIn }) {
     );
   }
   if (view === "register") {
-    return <Register onLogin={goLogin} />;
+    return <Register onLogin={goLogin} onRegistered={goLoginWithNotice} />;
   }
   if (view === "forgot") {
     return <ForgotPassword onLogin={goLogin} />;

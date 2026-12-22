@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from selfrepair.ci.redaction import redact
 from selfrepair.config.repo_config import ReviewerConfig
+from selfrepair.connectors.runtime import ResolvedService
 from selfrepair.reviewer.schemas import (
     DiffSet,
     EngineUnavailable,
@@ -83,7 +84,9 @@ class DeepAgentsReviewEngine:
         model: Any | None = None,
         factory: Any | None = None,
         invoker: Any | None = None,
+        connection: ResolvedService | None = None,
     ) -> None:
+        self._connection = connection
         self._model = model
         self._factory = factory
         self._invoker = invoker
@@ -93,7 +96,7 @@ class DeepAgentsReviewEngine:
         available, detail = probe_deepagents()
         if not available and self._factory is None:
             raise EngineUnavailable(detail)
-        model = self._model or _model_from_env()
+        model = self._model or _build_model(self._connection)
         factory = self._factory or build_harness
         agent = factory(model=model, config=config, diff=diff)
         prompt = _user_prompt(event, diff)
@@ -239,15 +242,20 @@ def _user_prompt(event: ReviewEvent, diff: DiffSet) -> str:
     return "\n".join(chunks)
 
 
-def _model_from_env() -> Any:
-    model_name = os.getenv("SELFREPAIR_REVIEW_MODEL", "").strip()
+def _build_model(connection: ResolvedService | None = None) -> Any:
+    """The connected gateway's model, else the environment's."""
+    if connection is not None and not connection.base_url:
+        raise EngineUnavailable(connection.detail or "OllaBridge is not usable")
+    model_name = (connection.model if connection else None) or os.getenv(
+        "SELFREPAIR_REVIEW_MODEL", ""
+    ).strip()
     if not model_name:
         raise EngineUnavailable(
             "SELFREPAIR_REVIEW_MODEL is not set. "
             "The deterministic engine remains available."
         )
-    base = ""
-    for name in ("SELFREPAIR_OLLABRIDGE_URL", "OLLABRIDGE_BASE_URL", "OPENAI_BASE_URL"):
+    base = connection.base_url if connection else ""
+    for name in () if connection else ("SELFREPAIR_OLLABRIDGE_URL", "OLLABRIDGE_BASE_URL", "OPENAI_BASE_URL"):
         candidate = os.getenv(name, "").strip().rstrip("/")
         if candidate:
             base = candidate
@@ -266,8 +274,9 @@ def _model_from_env() -> Any:
             "langchain-openai is not installed; the OpenAI-compatible "
             "OllaBridge adapter cannot be constructed."
         ) from exc
-    key = ""
-    for name in ("SELFREPAIR_OLLABRIDGE_API_KEY", "OLLABRIDGE_API_KEY", "OPENAI_API_KEY"):
+    # A local gateway may need no key, but the client insists on a value.
+    key = (connection.token or "not-needed") if connection else ""
+    for name in () if connection else ("SELFREPAIR_OLLABRIDGE_API_KEY", "OLLABRIDGE_API_KEY", "OPENAI_API_KEY"):
         candidate = os.getenv(name, "").strip()
         if candidate:
             key = candidate

@@ -91,6 +91,7 @@ def _action_row(**overrides):
         job_id=uuid.uuid4(),
         finding_id=None,
         repair_id=None,
+        payload=None,
         comment_url=None,
         created_at=datetime.now(UTC),
     )
@@ -290,6 +291,7 @@ class TestComment:
         resp = client.post(
             f"/v1/issues/{issue.id}/comment",
             json={"actor": "ops", "body": "ack — repair queued"},
+            headers={"X-SelfRepair-Org-Id": str(issue.org_id)},
         )
         assert resp.status_code == 200
         body = resp.json()

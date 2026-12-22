@@ -9,6 +9,7 @@ another organization's row by changing the request body.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import uuid
@@ -21,7 +22,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from selfrepair.api.access import same_origin
 from selfrepair.api.deps import CtxDep, SessionDep
+from selfrepair.connectors import ollabridge_local
 from selfrepair.connectors.runtime import load_saved_connector
 from selfrepair.connectors.service import (
     CLOUD_API_BASE,
@@ -32,7 +35,6 @@ from selfrepair.connectors.service import (
     ConnectorState,
     apply_disconnect,
     apply_probe,
-    assert_mutation_origin,
     encrypt,
     ensure_encryption_configured,
     interpret_pairing_response,
@@ -68,6 +70,12 @@ class PairBody(BaseModel):
     code: str = Field(..., max_length=32)
 
 
+class LocalBody(BaseModel):
+    base_url: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(default=None, max_length=4096)
+    model: str | None = Field(default=None, max_length=200)
+
+
 def _http_error(exc: ConnectorError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.detail)
 
@@ -79,11 +87,7 @@ def _role_value(user: User) -> str:
 
 async def _authorize(request: Request, ctx: CtxDep, session: AsyncSession, *, write: bool) -> str:
     if write:
-        host = request.headers.get("host") or request.url.netloc
-        try:
-            assert_mutation_origin(request.headers, host=host)
-        except ConnectorError as exc:
-            raise _http_error(exc) from exc
+        same_origin(request)
     env = os.getenv("SELFREPAIR_ENV", "").strip().lower()
     dev = env in _DEV_ENVS or os.getenv("SELFREPAIR_INSECURE_COOKIES") == "1"
     user_id = getattr(request.state, "session_user_id", None)
@@ -181,7 +185,7 @@ async def _blank(session: AsyncSession, org_id: uuid.UUID, provider: str) -> Ser
     row = ServiceConnection(
         org_id=org_id,
         provider=provider,
-        base_url=DEFAULTS[provider],
+        base_url=DEFAULTS.get(provider, ""),
         status="unknown",
         detail="",
     )
@@ -209,7 +213,93 @@ async def list_connections(
                 detail="Saved credential could not be decrypted. Replace it.",
             )
         views.append(public_view(provider, state))
-    return views
+    row = await _load(session, ctx.org_id, ollabridge_local.PROVIDER)
+    try:
+        state = _state_from_row(row, ollabridge_local.PROVIDER)
+    except HTTPException:
+        state = ConnectorState(
+            provider=ollabridge_local.PROVIDER, base_url=row.base_url, secret="",
+            status="error", detail="Saved key could not be decrypted. Replace it.",
+        )
+    return [ollabridge_local.view(state, row.model if row else None), *views]
+
+
+@router.post("/ollabridge_local/detect")
+async def detect_local(
+    body: LocalBody, request: Request, ctx: CtxDep, session: SessionDep
+) -> dict[str, Any]:
+    """Is OllaBridge running on this computer, and with which models? Saves nothing."""
+    await _authorize(request, ctx, session, write=True)
+    row = await _load(session, ctx.org_id, ollabridge_local.PROVIDER)
+    previous = _state_from_row(row, ollabridge_local.PROVIDER)
+    url, secret = _local_target(body, previous)
+    found = await asyncio.to_thread(ollabridge_local.probe, url, secret, timeout=3)
+    return {**found, "base_url": url}
+
+
+def _local_target(body: LocalBody, previous: ConnectorState | None) -> tuple[str, str]:
+    try:
+        url = ollabridge_local.normalize_url(
+            body.base_url or (previous.base_url if previous else None)
+        )
+    except ConnectorError as exc:
+        raise _http_error(exc) from exc
+    return url, merged_secret(previous.secret if previous else "", body.api_key)
+
+
+@router.post("/ollabridge_local")
+async def connect_local(
+    body: LocalBody, request: Request, ctx: CtxDep, session: SessionDep
+) -> dict[str, Any]:
+    """Use the OllaBridge running on this computer for SelfRepair's AI calls."""
+    return await _check_local(body, request, ctx, session, "connector.save")
+
+
+@router.post("/ollabridge_local/test")
+async def test_local(request: Request, ctx: CtxDep, session: SessionDep) -> dict[str, Any]:
+    return await _check_local(LocalBody(), request, ctx, session, "connector.test")
+
+
+async def _check_local(
+    body: LocalBody, request: Request, ctx: CtxDep, session: SessionDep, action: str
+) -> dict[str, Any]:
+    provider = ollabridge_local.PROVIDER
+    actor = await _authorize(request, ctx, session, write=True)
+    row = await _load(session, ctx.org_id, provider)
+    previous = _state_from_row(row, provider)
+    connected = previous is not None and previous.status in {"ok", "error"}
+    if action == "connector.test" and not connected:
+        raise HTTPException(409, "Connect OllaBridge Local first.")
+    url, secret = _local_target(body, previous)
+    found = await asyncio.to_thread(ollabridge_local.probe, url, secret)
+    model = row.model if row else None
+    if found["status"] == "ok":
+        try:
+            model = ollabridge_local.pick_model(body.model or model, found["models"])
+        except ConnectorError as exc:
+            if action == "connector.save":
+                raise _http_error(exc) from exc
+            found = {**found, "status": "error", "detail": exc.detail}
+    elif action == "connector.save":
+        # Saving a gateway that doesn't answer would only break the AI calls.
+        raise HTTPException(409, found["detail"])
+    if row is None:
+        row = await _blank(session, ctx.org_id, provider)
+    state = apply_probe(
+        previous, provider=provider, base_url=url, secret=secret,
+        auth_method="key", probe=found,
+    )
+    try:
+        _write_row(row, state)
+    except ConnectorError as exc:
+        raise _http_error(exc) from exc
+    row.model = model
+    await _audit(
+        session, org_id=ctx.org_id, actor=actor, action=action,
+        provider=provider, status=state.status, request=request,
+    )
+    await session.commit()
+    return {**ollabridge_local.view(state, model), "models": found["models"]}
 
 
 @router.post("/ollabridge/pair")
@@ -372,7 +462,7 @@ async def disconnect_connection(
     ctx: CtxDep,
     session: SessionDep,
 ) -> None:
-    if provider not in PROVIDERS:
+    if provider not in (*PROVIDERS, ollabridge_local.PROVIDER):
         raise HTTPException(status_code=404, detail="Unknown provider")
     actor = await _authorize(request, ctx, session, write=True)
     row = await _load(session, ctx.org_id, provider)

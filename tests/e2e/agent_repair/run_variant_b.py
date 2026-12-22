@@ -116,12 +116,13 @@ async def main(gitpilot_python: str, base_url: str, out_file: str) -> None:
         from selfrepair.api import deps as api_deps
         from selfrepair.api.main import build_app
         from selfrepair.api.routes import agent_repairs as routes
+        from selfrepair.persistence.console_models import Notification
         from selfrepair.persistence.db import Base
-        from selfrepair.persistence.models import AuditLog
+        from selfrepair.persistence.models import AuditLog, User
 
         engine = create_async_engine(f"sqlite+aiosqlite:///{tmp / 'selfrepair.db'}", poolclass=NullPool)
         async with engine.begin() as conn:
-            await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=[AgentRepair.__table__, AgentRepairEvent.__table__, AuditLog.__table__]))
+            await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=[AgentRepair.__table__, AgentRepairEvent.__table__, AuditLog.__table__, User.__table__, Notification.__table__]))
         sm = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
         class Queue:

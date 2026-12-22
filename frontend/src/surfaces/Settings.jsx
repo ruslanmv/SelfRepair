@@ -11,7 +11,7 @@ import {
 } from "../hooks/useIntegrations.js";
 import { useSession } from "../hooks/useSession.js";
 
-const SERVICE_PROVIDERS = new Set(["ollabridge", "gitpilot", "matrixlab"]);
+const SERVICE_PROVIDERS = new Set(["ollabridge_local", "ollabridge", "gitpilot", "matrixlab"]);
 const SCM_PROVIDERS = ["github", "gitlab", "huggingface", "bitbucket"];
 
 function statusTone(status) {

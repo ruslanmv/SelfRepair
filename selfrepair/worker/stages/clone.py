@@ -1,10 +1,15 @@
 """CLONING stage: shallow-clone the target repo into the per-job workspace."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import shutil
 import subprocess
+from pathlib import Path
 
+from selfrepair.inventory.credentials import provider_token
+from selfrepair.inventory.sources import LOCAL, git_access
+from selfrepair.persistence.models import Repo
 from selfrepair.persistence.repositories import ReposRepository
 from selfrepair.state.machine import JobState
 from selfrepair.worker.pipeline import StageContext, StageResult
@@ -25,15 +30,29 @@ async def clone_stage(ctx: StageContext) -> StageResult:
         shutil.rmtree(workspace)
         workspace.mkdir(parents=True, exist_ok=True)
 
-    clone_url = _clone_url_for(repo.provider, repo.full_name)
+    token = await provider_token(ctx.session, repo.org_id, repo.provider)
+    sha = await asyncio.to_thread(clone_repo, repo, token, workspace)
+    ctx.extra["repo_sha"] = sha
+
+    return StageResult(
+        next_state=JobState.ANALYZING,
+        message=f"cloned {repo.full_name}@{sha[:8]}",
+        payload={"sha": sha, "branch": repo.default_branch},
+    )
+
+
+def clone_repo(repo: Repo, token: str | None, workspace: Path) -> str:
+    """Clone the default branch into an empty folder; returns the commit."""
+    clone_url, env = git_access(repo.provider, repo.full_name, token)
     cmd = [
         "git", "clone",
         "--depth=1",
         "--branch", repo.default_branch,
+        "--",
         clone_url,
         str(workspace),
     ]
-    completed = subprocess.run(cmd, capture_output=True)
+    completed = subprocess.run(cmd, capture_output=True, env=env)
     if completed.returncode != 0:
         raise RuntimeError(
             "git clone failed: "
@@ -44,20 +63,10 @@ async def clone_stage(ctx: StageContext) -> StageResult:
         ["git", "rev-parse", "HEAD"],
         cwd=workspace, capture_output=True, check=True,
     ).stdout.decode().strip()
-    ctx.extra["repo_sha"] = sha
-
-    return StageResult(
-        next_state=JobState.ANALYZING,
-        message=f"cloned {repo.full_name}@{sha[:8]}",
-        payload={"sha": sha, "branch": repo.default_branch},
-    )
-
-
-def _clone_url_for(provider: str, full_name: str) -> str:
-    if provider == "github":
-        return f"https://github.com/{full_name}.git"
-    if provider == "gitlab":
-        return f"https://gitlab.com/{full_name}.git"
-    if provider == "huggingface":
-        return f"https://huggingface.co/{full_name}"
-    raise ValueError(f"unknown provider: {provider!r}")
+    if repo.provider == LOCAL:
+        # The clone's origin is the user's own folder: nothing may push there.
+        subprocess.run(
+            ["git", "remote", "remove", "origin"],
+            cwd=workspace, capture_output=True, check=True,
+        )
+    return sha

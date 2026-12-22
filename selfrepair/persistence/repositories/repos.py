@@ -72,6 +72,37 @@ class ReposRepository:
         )
         return (await self._session.execute(stmt)).scalar_one()
 
+    async def connect(
+        self,
+        *,
+        org_id: uuid.UUID,
+        provider: str,
+        full_name: str,
+        default_branch: str,
+        sha: str,
+    ) -> Repo:
+        """Add a repository, or bring back and refresh an existing one.
+
+        Names match case-insensitively, as they do on the providers.
+        """
+        repo = (
+            await self._session.execute(
+                select(Repo).where(
+                    Repo.org_id == org_id,
+                    Repo.provider == provider,
+                    func.lower(Repo.full_name) == full_name.lower(),
+                )
+            )
+        ).scalars().first()
+        if repo is None:
+            repo = Repo(org_id=org_id, provider=provider, full_name=full_name)
+            self._session.add(repo)
+        repo.default_branch = default_branch
+        repo.last_seen_sha = sha
+        repo.archived_at = None
+        await self._session.flush()
+        return repo
+
     # --------------------------- reads (api) -------------------------------
 
     async def get(self, repo_id: uuid.UUID) -> Repo | None:

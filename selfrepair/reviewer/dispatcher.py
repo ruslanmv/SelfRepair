@@ -7,9 +7,11 @@ do not start a model call.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
+from selfrepair.connectors.runtime import resolve_local_llm
 from selfrepair.reviewer.engines.deterministic import DeterministicReviewEngine
 from selfrepair.reviewer.events import (
     EventRejected,
@@ -108,14 +110,17 @@ async def _dispatch(ctx: dict[str, Any], event: Any) -> str:
         repo_settings=repo_settings,
     )
     engine = ctx.get("review_engine")
+    llm = None
+    if engine is None and config.engine in {"deepagents", "llm"}:
+        llm = await asyncio.to_thread(resolve_local_llm, repo.org_id)
     if engine is None and config.engine == "deepagents":
         from selfrepair.reviewer.engines.deepagents_engine import DeepAgentsReviewEngine
 
-        engine = DeepAgentsReviewEngine()
+        engine = DeepAgentsReviewEngine(connection=llm)
     if engine is None and config.engine == "llm":
         from selfrepair.reviewer.engines.llm_engine import LLMReviewEngine
 
-        engine = LLMReviewEngine()
+        engine = LLMReviewEngine(connection=llm)
     if engine is None:
         engine = DeterministicReviewEngine()
     provider, publisher = await _io(ctx, event, repo)

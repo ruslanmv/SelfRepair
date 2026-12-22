@@ -54,6 +54,10 @@ services:
       SELFREPAIR_DATABASE_URL: postgresql+asyncpg://selfrepair:selfrepair@postgres/selfrepair
       SELFREPAIR_REDIS_URL: redis://redis:6379/0
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-dev-secret-change-me}
+      SELFREPAIR_ALLOW_SIGNUP: ${SELFREPAIR_ALLOW_SIGNUP:-}
+      SELFREPAIR_BOOTSTRAP_EMAIL: ${SELFREPAIR_BOOTSTRAP_EMAIL:-}
+      SELFREPAIR_BOOTSTRAP_PASSWORD: ${SELFREPAIR_BOOTSTRAP_PASSWORD:-}
+      SELFREPAIR_BOOTSTRAP_ORG: ${SELFREPAIR_BOOTSTRAP_ORG:-}
     depends_on:
       postgres:
         condition: service_healthy

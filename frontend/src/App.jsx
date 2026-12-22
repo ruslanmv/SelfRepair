@@ -6,6 +6,7 @@ import { ACCENT_MAP, TweaksPanel, useTweaks } from "./components/TweaksPanel.jsx
 import { AuditLogDrawer } from "./features/AuditLogDrawer.jsx";
 import { AutoRepairModal } from "./features/AutoRepairModal.jsx";
 import { ChatDock, ChatToggle } from "./features/ChatDock.jsx";
+import { RepoWizard } from "./features/RepoWizard.jsx";
 import { RunRepairModal } from "./features/RunRepairModal.jsx";
 import { useLogout, useSession } from "./hooks/useSession.js";
 import { EmptyState, ErrorState, LoadingState } from "./components/StateScreens.jsx";
@@ -56,6 +57,7 @@ export default function App() {
   const [auditOpen, setAuditOpen] = React.useState(false);
   const [auditScope, setAuditScope] = React.useState({ scope: "job", scopeId: "" });
   const [chatOpen, setChatOpen] = React.useState(false);
+  const [connectOpen, setConnectOpen] = React.useState(false);
   const [autoOpen, setAutoOpen] = React.useState(false);
   const [autoActive, setAutoActive] = React.useState(false);
   const [autoCount, setAutoCount] = React.useState(0);
@@ -225,11 +227,11 @@ export default function App() {
   const renderRoute = () => {
     switch (route.name) {
       case "overview":
-        return <Overview onNav={navigate} showHeroGradient={tweaks.showHeroGradient} />;
+        return <Overview onNav={navigate} onConnect={() => setConnectOpen(true)} showHeroGradient={tweaks.showHeroGradient} />;
       case "inbox":
         return <Inbox onNav={navigate} />;
       case "repos":
-        return <Repos onNav={navigate} layout={tweaks.reposLayout} />;
+        return <Repos onNav={navigate} onConnect={() => setConnectOpen(true)} />;
       case "repo":
         return (
           <RepoDetail
@@ -306,7 +308,7 @@ export default function App() {
           />
         );
       default:
-        return <Overview onNav={navigate} showHeroGradient={tweaks.showHeroGradient} />;
+        return <Overview onNav={navigate} onConnect={() => setConnectOpen(true)} showHeroGradient={tweaks.showHeroGradient} />;
     }
   };
 
@@ -417,6 +419,16 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onPick={onPickCmd} isAdmin={isAdmin} />
+
+      {connectOpen && (
+        <RepoWizard
+          onClose={() => setConnectOpen(false)}
+          onDone={() => {
+            setConnectOpen(false);
+            navigate("repos");
+          }}
+        />
+      )}
 
       <RunRepairModal
         open={runOpen}

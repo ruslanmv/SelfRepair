@@ -79,6 +79,10 @@ class _RateRule:
 _RATE_RULES: tuple[_RateRule, ...] = (
     # Login is the highest-value brute force target.
     _RateRule("auth.login", "POST", "/v1/auth/login", limit=10, window_seconds=300),
+    # Sign-up is unauthenticated and hashes a password on every call.
+    _RateRule(
+        "auth.register", "POST", "/v1/auth/register", limit=10, window_seconds=3600
+    ),
     # Job creation: cap per-IP runaway loops.
     _RateRule("jobs.create", "POST", "/v1/jobs", limit=120, window_seconds=60),
     # Issue sync: provider rate limits already exist downstream; protect

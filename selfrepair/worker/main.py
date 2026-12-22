@@ -15,6 +15,10 @@ Registers these job functions:
   Request Hooks go to the reviewer, issue hooks to Issue Watch.
 - `retry_review(review_id)` and `remediate_review(review_id, task_id)`:
   enqueued by `/v1/reviews`.
+- `publish_pr(repair_id)` and `rerun_validation(repair_id)`: enqueued by
+  `/v1/repairs`.
+- `post_external_issue_comment(action_id)`: enqueued by `/v1/issues`.
+- `sync_repo(org_id, repo_id=None)`: enqueued by `/v1/repos/sync`.
 - `sync_external_issues` / `scheduled_sync_external_issues`.
 """
 from __future__ import annotations
@@ -25,14 +29,18 @@ from typing import Any
 
 from arq.connections import RedisSettings
 
+from selfrepair.issues.comments import post_external_issue_comment
 from selfrepair.persistence import get_sessionmaker
 from selfrepair.state.machine import JobState
+from selfrepair.worker.notices import notify_job_end
 from selfrepair.worker.pipeline import (
     RepairPipeline,
     StageContext,
     StageResult,
     run_pipeline_step,
 )
+from selfrepair.worker.repair_actions import publish_pr, rerun_validation
+from selfrepair.worker.repo_sync import sync_repo
 from selfrepair.worker.settings import get_worker_settings
 from selfrepair.worker.stages import (
     analyze_stage,
@@ -123,6 +131,7 @@ async def process_job(ctx: dict[str, Any], job_id_str: str) -> str:
                 extra=stage_extra,
             )
         if new_state in _PAUSED_STATES or not pipeline.has_handler(new_state):
+            await notify_job_end(sessionmaker, job_id, new_state)
             return new_state.value
 
 
@@ -267,6 +276,10 @@ class WorkerSettings:
         ingest_gitlab_webhook,
         retry_review,
         remediate_review,
+        publish_pr,
+        rerun_validation,
+        post_external_issue_comment,
+        sync_repo,
         sync_external_issues,
         scheduled_sync_external_issues,
         agent_repair_step,

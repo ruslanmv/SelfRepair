@@ -17,47 +17,48 @@ Reviewed against the SelfRepair and GitPilot trees on 2 November 2026 (Europe/Ro
 
 SelfRepair owns monitoring, policy, audit, and publication. Deep Agents is an optional read-only engine. GitPilot receives an approved remediation plan and does not review its own merge.
 
+```mermaid
+flowchart TB
+    event["Push, pull request<br/>or merge request"] --> dispatch["Dispatcher<br/>drops duplicates, finds the repository,<br/>merges settings"]
+    dispatch --> run["Review run<br/>one per base, head and policy version"]
+    run --> rules["Rule-based engine<br/>always runs"]
+    run --> ai["AI engine<br/>llm or deepagents, if chosen"]
+    rules --> check["Check lines against the diff,<br/>redact, remove repeats"]
+    ai --> check
+    check --> decide{"Policy decides"}
+    decide --> github["GitHub: check run<br/>and review comments"]
+    decide --> gitlab["GitLab: commit status<br/>and one note"]
+
+    classDef yours fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
+    classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    classDef halt fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
+    class event yours
+    class dispatch,run,rules,ai,check,decide core
+    class github,gitlab good
 ```
-push | pull_request | merge_request
-        │
-        ▼
-ingest_* ──► reviewer.dispatcher
-        │         claim delivery id (review_delivery)
-        │         resolve repo by provider + name + installation
-        │         merge config: defaults < org < .selfrepair.yml < API
-        ▼
-review_run  (org, repo, head, base, policy version) unique
-        │
-        ├─ DeterministicReviewEngine   always
-        └─ DeepAgentsReviewEngine      only when engine: deepagents
-        │
-        ▼
-validate lines against the diff, redact evidence, fingerprint
-        │
-        ▼
-policy.conclude  →  success | failure | action_required | neutral
-        │
-        ▼
-GitHub Check Run "SelfRepair / Review"
-GitHub pull request review event COMMENT
-GitLab commit status + MR note
-```
+
+The policy result is `success`, `failure`, `action_required` or `neutral`.
 
 A push and a later delivery for the same base and head share one run. Event kind is not part of the identity. A new head on the same ref marks the previous run `superseded` with conclusion `cancelled`, so an old success cannot stand in for the new commit. GitHub required checks are also per SHA.
 
 ## Remediation
 
-```
-POST /v1/reviews/{id}/remediations   (caller's org, accepted findings, optional approve)
-        │  refuse: fork, disabled, superseded, empty/outside paths, auto_merge
-        ▼
-metadata.remediations[] task "queued"  ──► Arq remediate_review
-                                                │
-                                                ▼
-                                   GitPilotClient.repair → POST /repair
-                                                │
-                                                ▼
-                         task: completed | blocked | failed | gitpilot_unavailable
+```mermaid
+flowchart LR
+    ask["Fix request<br/>for chosen findings"] --> guard{"Allowed?"}
+    guard -->|"Fork, disabled, outdated<br/>or outside the paths"| refuse["Refused"]
+    guard -->|Yes| queue["Worker<br/>remediate_review"]
+    queue --> gp["GitPilot<br/>POST /repair"]
+    gp --> result["completed, blocked, failed or<br/>gitpilot_unavailable"]
+
+    classDef yours fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
+    classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    classDef halt fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
+    class ask yours
+    class guard,queue,gp,result core
+    class refuse halt
 ```
 
 `dry_run` unless remediation is enabled and an identified human approved; then `draft_pr`. GitPilot opens any draft PR from `gitpilot/<task_id>`. That pull request is reviewed like any other. SelfRepair does not approve or merge it.
@@ -67,6 +68,7 @@ metadata.remediations[] task "queued"  ──► Arq remediate_review
 | Engine | When it runs | Model |
 | --- | --- | --- |
 | `deterministic` | Always, including when Deep Agents is selected | None |
+| `llm` | `reviewer.engine: llm`. See [what a review looks like](codex-style.md) | OllaBridge or another OpenAI-compatible endpoint |
 | `deepagents` | `reviewer.engine: deepagents` and the extra is installed | OllaBridge via `ChatOpenAI` |
 
 `deepagents` 0.7.32 (`requires-python >=3.11,<4`) is called through `create_deep_agent` with specialist subagents, `response_format=DeepAgentReport`, and filesystem permissions that allow read and deny write. No sandbox backend is attached, so the framework does not register `execute`. Snapshot tools only read the diff. If the library, `SELFREPAIR_REVIEW_MODEL`, or an OllaBridge URL (`SELFREPAIR_OLLABRIDGE_URL`, otherwise `OLLABRIDGE_BASE_URL` or `OPENAI_BASE_URL`) is missing, the engine raises `EngineUnavailable`. Deterministic findings are kept and the check conclusion is `action_required` unless a blocking finding already fails it. The worker posts the check with an installation token from `GitHubAppAuth` when the app is configured. GitLab merge requests use the compare API and a commit status plus one note.

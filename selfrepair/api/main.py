@@ -26,12 +26,14 @@ from arq.connections import RedisSettings
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from selfrepair.api.deps import get_app_sessionmaker
 from selfrepair.api.middleware import (
     IdempotencyMiddleware,
     RateLimitMiddleware,
     RequestIdMiddleware,
 )
 from selfrepair.api.routes import (
+    admin,
     agent_repairs,
     audit,
     auth,
@@ -40,12 +42,15 @@ from selfrepair.api.routes import (
     dashboard,
     findings,
     health,
+    inbox,
     integrations,
     issues,
     jobs,
     metrics,
+    notifications,
     policies,
     repairs,
+    repo_sources,
     repos,
     reviews,
     routines,
@@ -54,9 +59,25 @@ from selfrepair.api.routes import (
     webhooks_gitlab,
 )
 from selfrepair.api.v1.rpc import router as v1_rpc_router
+from selfrepair.auth.accounts import ensure_env_admin, env_admin
 from selfrepair.auth.middleware import SessionMiddleware
 
 logger = logging.getLogger(__name__)
+
+
+async def _setup_env_admin() -> None:
+    """Create the SELFREPAIR_BOOTSTRAP_* admin; never blocks startup."""
+    if env_admin() is None:
+        return
+    try:
+        async with get_app_sessionmaker()() as session:
+            await ensure_env_admin(session)
+    except Exception:
+        logger.warning(
+            "could not create the admin from SELFREPAIR_BOOTSTRAP_EMAIL; is "
+            "Postgres up and migrated? It is retried on the next start or sign-up.",
+            exc_info=True,
+        )
 
 
 @asynccontextmanager
@@ -72,6 +93,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             redis_url,
             exc_info=True,
         )
+    await _setup_env_admin()
     try:
         yield
     finally:
@@ -132,7 +154,11 @@ def build_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(webhooks.router)
     app.include_router(webhooks_gitlab.router)
+    app.include_router(repo_sources.router)  # before repos: fixed paths first
     app.include_router(repos.router)
+    app.include_router(inbox.router)
+    app.include_router(notifications.router)
+    app.include_router(admin.router)
     app.include_router(reviews.router)
     app.include_router(findings.router)
     app.include_router(repairs.router)

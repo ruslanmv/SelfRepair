@@ -75,6 +75,10 @@ class TestStateMachine:
                 f"{state.value} should be able to escalate on unhandled error"
             )
 
+    def test_publishing_can_end_without_a_pr(self) -> None:
+        # Nothing to publish, or a local folder.
+        assert can_transition(JobState.PUBLISHING, JobState.COMPLETED)
+
     def test_awaiting_review_can_go_stale(self) -> None:
         assert can_transition(JobState.AWAITING_REVIEW, JobState.STALE)
         assert can_transition(JobState.STALE, JobState.CLOSED)

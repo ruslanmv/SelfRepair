@@ -25,12 +25,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from selfrepair.api.access import enqueue, require_role, same_origin
 from selfrepair.api.deps import CtxDep, SessionDep
+from selfrepair.issues.comments import COMMENT_CLIENTS
 from selfrepair.persistence import get_sessionmaker
 from selfrepair.persistence.models import (
     ExternalIssue,
     ExternalIssueActionType,
     JobTrigger,
+    UserRole,
 )
 from selfrepair.persistence.repositories import IssuesRepository, JobsRepository
 
@@ -144,6 +147,7 @@ async def get_issue(
                 "finding_id": str(a.finding_id) if a.finding_id else None,
                 "repair_id": str(a.repair_id) if a.repair_id else None,
                 "comment_url": a.comment_url,
+                "error": (a.payload or {}).get("error"),
                 "created_at": a.created_at.isoformat(),
             }
             for a in actions
@@ -249,6 +253,17 @@ class TriageRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+# A comment is public and posted with the organization's account.
+_comment_access = [
+    Depends(same_origin),
+    Depends(
+        require_role(
+            "Only an admin or a reviewer can comment.", UserRole.ADMIN, UserRole.REVIEWER
+        )
+    ),
+]
+
+
 class CommentRequest(BaseModel):
     actor: str | None = None
     body: str = Field(..., min_length=1, max_length=10_000)
@@ -284,34 +299,41 @@ async def triage_issue(
     return {"action_id": str(action.id), "status": "completed"}
 
 
-@router.post("/{issue_id}/comment")
+@router.post("/{issue_id}/comment", dependencies=_comment_access)
 async def comment_on_issue(
     issue_id: uuid.UUID,
     body: CommentRequest,
     request: Request,
+    ctx: CtxDep,
     session: AsyncSession = Depends(_session),
 ) -> dict[str, Any]:
     issues_repo = IssuesRepository(session)
     issue = await issues_repo.get_issue(issue_id)
-    if issue is None:
+    if issue is None or issue.org_id != ctx.org_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="external_issue not found",
+        )
+    if issue.provider not in COMMENT_CLIENTS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Comments work for GitHub and GitLab only."
         )
     action = await issues_repo.record_action(
         org_id=issue.org_id,
         external_issue_id=issue.id,
         action_type=ExternalIssueActionType.COMMENT,
-        actor=body.actor,
+        actor=ctx.actor or body.actor,
         action_status="queued",
         payload={"body": body.body},
     )
     await session.commit()
 
-    queue = getattr(request.app.state, "queue", None)
-    if queue is not None:
-        await queue.enqueue_job(
-            "post_external_issue_comment", str(action.id)
+    if not await enqueue(request, "post_external_issue_comment", str(action.id)):
+        action.action_status = "failed"
+        await session.commit()
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "The background worker isn't reachable, so the comment wasn't posted.",
         )
 
     return {"action_id": str(action.id), "status": "queued"}

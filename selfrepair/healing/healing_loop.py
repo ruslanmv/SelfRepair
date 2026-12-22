@@ -94,9 +94,16 @@ def _heal_space(report: RepoHealthReport, repo_dir: Path, settings: Settings) ->
 
 
 def _with_saved_ollabridge(settings: Settings) -> Settings:
-    """Use the saved OllaBridge credential when this organization has one."""
-    from selfrepair.connectors.runtime import resolve_service
+    """Use the OllaBridge this organization connected, local or cloud."""
+    from selfrepair.connectors.runtime import resolve_local_llm, resolve_service
 
+    local = resolve_local_llm()
+    if local is not None:
+        settings.ollabridge_enabled = bool(local.base_url)
+        settings.ollabridge_base_url = local.base_url
+        settings.ollabridge_api_key = local.token
+        settings.ollabridge_model = local.model or settings.ollabridge_model
+        return settings
     resolved = resolve_service("ollabridge")
     if resolved.source != "saved":
         return settings

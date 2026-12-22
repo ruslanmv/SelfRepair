@@ -41,8 +41,9 @@ _TRANSITIONS: dict[JobState, frozenset[JobState]] = {
     JobState.VALIDATING: frozenset(
         {JobState.PUBLISHING, JobState.FAILED_VALIDATION, JobState.ESCALATED}
     ),
+    # COMPLETED: nothing to publish, or a local folder with nowhere to publish to.
     JobState.PUBLISHING: frozenset(
-        {JobState.AWAITING_REVIEW, JobState.ESCALATED}
+        {JobState.AWAITING_REVIEW, JobState.COMPLETED, JobState.ESCALATED}
     ),
     JobState.AWAITING_REVIEW: frozenset(
         {JobState.MERGED, JobState.CLOSED, JobState.STALE}

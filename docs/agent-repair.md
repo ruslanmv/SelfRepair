@@ -61,12 +61,22 @@ signed. GET requests sign an empty body. Jobs of another org answer `404`.
 
 ## 3. States
 
-```text
-planning ─▶ plan_ready ─▶ implementing ─▶ patch_ready ─▶ pr_draft
-   │                          │      ▲          │
-   └─▶ failed ◀───────────────┘      └──────────┘  an approved retry (from patch_ready or failed)
- any state except pr_draft and failed ─▶ cancelled
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> planning
+    planning --> plan_ready
+    planning --> failed
+    plan_ready --> implementing: a person approves
+    implementing --> patch_ready
+    implementing --> failed
+    patch_ready --> implementing: approved retry
+    failed --> implementing: approved retry
+    patch_ready --> pr_draft
+    pr_draft --> [*]
 ```
+
+Any state except `pr_draft` and `failed` can also move to `cancelled`.
 
 The state only moves along these arrows; any other move is refused (`409`), including a second cancel.
 

@@ -1,68 +1,53 @@
-# SelfRepair Roadmap
+# Roadmap
 
-## Vision
-SelfRepair is the unattended, deterministic-first auto-repair engine for
-repository fleets. Where rules can fix it, rules fix it. Where they can't, it
-escalates to GitPilot under explicit per-repo opt-in. Every change is signed,
-scoped, and reversible.
+SelfRepair fixes what rules can fix, and uses AI only where a repository allows it. A person stays in charge of what gets published.
 
-Full design: [`architecture/system-design.md`](architecture/system-design.md).
+```mermaid
+flowchart LR
+    done["Done<br/>console, pipeline,<br/>approvals, reviews"] --> next["Next<br/>scans that lead to fixes,<br/>safe validation"]
+    next --> later["Later<br/>schedules, AI fixes<br/>from scans"]
 
-## Operating decisions (locked)
+    classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    classDef ext fill:#FEF3C7,stroke:#D97706,color:#78350F
+    class done good
+    class next core
+    class later ext
+```
 
-| Decision | Choice | ADR |
-|---|---|---|
-| Wedge | Delivery readiness (does this repo install / test / start cleanly?) | — |
-| Repair tier | Deterministic-first, AI-second | [0001](adr/0001-deterministic-first.md) |
-| Service topology | SelfRepair / GitPilot / OllaBridge as separate services | [0002](adr/0002-three-service-topology.md) |
-| State store | Postgres + Arq queue, not JSON files | [0003](adr/0003-postgres-state-store.md) |
-| Extensibility | Public Fixer / Scanner SDK, scanners as containers | [0004](adr/0004-plugin-sdk.md) |
-| LLM stance | Opt-in per repo via `.selfrepair.yml`, default off | [0001](adr/0001-deterministic-first.md) |
+## Done
 
-Security-and-compliance is a Phase 2 expansion, not the wedge. CI/CD pipeline
-generation is later still.
+- Postgres storage, migrations, and a worker with live job events
+- Console with accounts, roles, notifications and admin pages
+- Repositories from GitHub, GitLab, Hugging Face and local folders
+- Semgrep, Trivy and Gitleaks as container plugins
+- Policy checks, approvals, and draft PRs on GitHub and GitLab
+- Pull request reviews, and agent repair through GitPilot
+- OllaBridge Local and Cloud connections
 
-## 90-day execution plan
+## Next
 
-### Days 0–30 — backbone
-- [ ] Postgres schema (jobs, findings, repairs, audit, provenance) + Alembic.
-- [ ] Arq + Redis worker; port `run_daily()` into the state machine.
-- [ ] GitHub App auth; webhook ingestion endpoint.
-- [ ] OpenTelemetry traces from API → worker → connectors.
-- [ ] CI builds the worker container and runs unit tests.
+- **Make scans lead to fixes.** Report the problems the built-in fixers handle, or add fixers for what the scanners report.
+- **Run validation in a container** instead of on the worker's machine.
+- **Refuse to publish without the secret check** in production.
+- **Check the organization** on every outside-issue action.
+- **Replace sample content** in Ask AI and the audit side panel.
 
-### Days 31–60 — trust
-- [ ] OPA-based policy engine consuming `.selfrepair.yml` (resolver landed).
-- [ ] PR creation with structured body (template landed) + CODEOWNERS notice.
-- [ ] Sigstore signing on every repair commit.
-- [ ] Gitleaks gate before push; secret-in-diff aborts the repair.
-- [ ] Three reference `Fixer` implementations behind the public SDK.
+## Later
 
-### Days 61–90 — AI tier
-- [ ] Wire `selfrepair.connectors.gitpilot` into `healing_loop` (skeleton landed).
-- [ ] OllaBridge as the only LLM seam, with `X-SR-Budget-USD` enforcement.
-- [ ] Scanner sidecar runner: Semgrep + Trivy + TruffleHog as the first three.
-- [ ] Public dashboard with the four metrics that matter:
-  - auto-fix success rate
-  - MTTR per finding type
-  - $ per repair (model spend)
-  - regression rate (PRs reverted within N days)
+- Run schedules and routines
+- AI fixes from scans, for repositories that opt in, with a budget
+- Rerun or repair failed CI
+- Signed commits and provenance
+- Single sign-on
 
-## Out of scope for the first 90 days
-CI/CD pipeline generation, multi-tenant UI, SSO/SAML, on-prem installer, IaC
-modules, Slack/Teams bots. All real, all later.
+## Decisions behind it
 
-## Status of foundation modules (this branch)
-
-| Module | Status |
+| Decision | Record |
 |---|---|
-| `selfrepair.sdk` (Fixer, Scanner, models, SARIF parser) | landed |
-| `selfrepair.state.machine` (job state machine) | landed |
-| `selfrepair.config.repo_config` (`.selfrepair.yml`) | landed |
-| `selfrepair.connectors.gitpilot` (HTTP + SSE) | landed |
-| Postgres schema + Alembic migrations | TODO |
-| Arq worker | TODO |
-| OPA policy bundle | TODO |
-| Reference fixers | TODO |
-| Scanner sidecar runner | TODO |
-| Sigstore signing + Gitleaks gate | TODO |
+| Rules first, AI second and opt-in | [ADR 0001](adr/0001-deterministic-first.md) |
+| SelfRepair, GitPilot and OllaBridge stay separate | [ADR 0002](adr/0002-three-service-topology.md) |
+| Postgres and a job queue | [ADR 0003](adr/0003-postgres-state-store.md) |
+| Plugins for scanners and fixers | [ADR 0004](adr/0004-plugin-sdk.md) |
+
+The long-term design is in [target design](architecture/system-design.md).

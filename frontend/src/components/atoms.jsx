@@ -26,6 +26,10 @@ const ICONS = {
   shield: "M12 2L4 5v7c0 5 3.5 9 8 10 4.5-1 8-5 8-10V5l-8-3z",
   spark: "M12 2L9 9l-7 1 5 5-1 7 6-3 6 3-1-7 5-5-7-1z",
   github: "M9 19c-5 1.5-5-2.5-7-3 M15 22v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 19 5.77 5.07 5.07 0 0 0 18.91 2S17.73 1.65 15 3.5a13.38 13.38 0 0 0-7 0C5.27 1.65 4.09 2 4.09 2A5.07 5.07 0 0 0 4 5.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 8 19.13V22",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z",
+  lock: "M6 11h12v9H6z M8 11V7a4 4 0 0 1 8 0v4",
+  trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
+  up: "M12 19V5 M5 12l7-7 7 7",
   dot: "M12 12.01",
 };
 
@@ -63,6 +67,8 @@ export const RepoIcon = ({ platform, s = 14 }) => {
       </svg>
     );
   if (platform === "huggingface") return <span style={{ fontSize: s, lineHeight: 1 }}>🤗</span>;
+  if (platform === "local")
+    return <Icon name="folder" s={s} style={{ color: "var(--brand-2)" }} />;
   return <Icon name="repos" s={s} />;
 };
 

@@ -1,69 +1,52 @@
-# SelfRepair Console
+# SelfRepair console
 
-Enterprise React frontend for the SelfRepair AI Secure Delivery Copilot.
-Ported from the Claude Design hi-fi prototype.
+The web interface: Vite, React 18, plain JSX and TanStack Query.
 
-## Stack
+```mermaid
+flowchart LR
+    page["surfaces/<br/>pages"] --> hook["hooks/<br/>queries and changes"]
+    hook --> client["api/<br/>fetch calls"]
+    client -->|"/api/v1"| server["SelfRepair API"]
 
-- **Vite 5** + **React 18** + plain JSX (no TS yet, easy to convert later)
-- **CSS variables** for design tokens (dark + light, accent + density tweaks)
-- **No client-side router** — the prototype uses a flat route enum, kept for now
-  for parity with the design. React Router can be swapped in later without
-  changing surface code.
-- **Inter** + **JetBrains Mono** from Google Fonts
+    classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
+    classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
+    class page,hook,client core
+    class server good
+```
 
 ## Run it
 
-```bash
-make frontend-install   # one time
-make frontend-dev       # Vite on :3000, /api proxied to the FastAPI backend on :8000
-```
-
-Or from this directory:
+From the repository root, `make start` runs the console with the API. For the console alone:
 
 ```bash
-npm install
-npm run dev
+make frontend-install
+make frontend-dev
 ```
 
-## Build & ship
+It opens on port 3000 and sends `/api` to `http://localhost:8000`. For another address, set `VITE_API_TARGET`.
+
+On WSL with the code under `/mnt/c`, Vite doesn't notice edits. Restart it to see them.
+
+## Check and build
 
 ```bash
-make frontend-build           # static bundle in frontend/dist
-make frontend-docker          # nginx-served image, ~30 MB
+make frontend-lint
+make frontend-build     # static files in frontend/dist
+make frontend-docker    # nginx image, serving on port 8080
 ```
 
-The Dockerfile is multi-stage; nginx serves the SPA on `:8080` and proxies
-`/api/*` to the FastAPI backend (configurable via the upstream block in
-`nginx.conf`).
+## Folders in `src/`
 
-## Surfaces
+| Folder | Holds |
+|---|---|
+| `surfaces/` | One file per page; admin pages in `surfaces/admin/` |
+| `features/` | Larger pieces, such as the repository wizard and connections |
+| `components/` | Shared parts: layout, icons, notification bell |
+| `hooks/`, `api/` | Data loading |
+| `styles/` | CSS variables and styles, light and dark |
 
-| Path | Surface | Notes |
-|---|---|---|
-| `/` | Overview | KPIs, fleet health, repair spend, live activity, awaiting-approval |
-| `repos` | Inventory | virtualised table, filters, server-paginated (mock) |
-| `repo/:id` | Repo detail | checks, recent jobs, findings, `.selfrepair.yml` editor |
-| `findings` | Fleet findings | grouped by fingerprint, triage |
-| `repairs` | Repair PRs | state, cost, signature |
-| `repair/:id` | Repair detail | diff + policy trace + sandbox + provenance + conversation |
-| `jobs` | Job log | live + history |
-| `job/:id` | Job detail | live event stream, Gantt-like stage timeline |
+There is no router library: `App.jsx` chooses the page.
 
-## Features (toggleable)
+## Sample content
 
-- **Command palette** — `⌘K` jumps to any page, repo, repair, or job.
-- **Run repair** — animated wizard: select target → policy gate → discover →
-  analyze → plan → sandbox → sign & attest → open PR.
-- **Audit log drawer** — right-side slide-in scoped to a job/repair/repo.
-  Tamper-evident, Sigstore-attested.
-- **AI chat dock** — bottom-right slide-up, scoped to current page (Findings /
-  Repairs / Jobs / Fleet). Hidden by default; toggle from topbar.
-- **Auto-repair mode** — multi-select repos + policy + schedule.
-- **Tweaks** — dark/light, accent, density, layout. Persisted in localStorage.
-
-## Mock data
-
-All surfaces drive off `src/data/mock.js`. Wiring to the real API is a 1:1
-swap inside that file (replace each constant with a `useQuery` against
-`/api/v1/...` endpoints).
+`features/ChatDock.jsx` (Ask AI) and `features/AuditLogDrawer.jsx` (the audit side panel) show fixed sample content and don't call the API. Pages in `surfaces/` use real data, except the small trend lines on Overview, which are decoration.

@@ -1,6 +1,33 @@
 # Changelog
 
 ## Unreleased
+
+### Console and connections
+
+- **OllaBridge Local**: a connection for the OllaBridge running on this computer, found automatically, with a model picker that separates models on this computer from ones that send code elsewhere. While connected, SelfRepair's own AI calls never fall back to the cloud.
+- **Connect repo wizard**: add, remove and restore repositories from GitHub, GitLab, Hugging Face or a local folder.
+- **Accounts**: open sign-up for local runs; the first account is the admin. `SELFREPAIR_BOOTSTRAP_EMAIL` and `make bootstrap-admin` create one directly.
+- **Notification bell, Inbox and Admin pages** (users, system, logs) now use real endpoints.
+- **Publish PR, Rerun validation and issue comments** now run on the worker. Publishing needs an approved, tested fix and always opens a draft.
+
+### Fixed
+
+- A scan could never produce a fix, and generated patches were refused by Git.
+- Jobs for local folders got stuck when they produced a fix.
+- `make start` uses the next free port when one is busy, and applies database migrations.
+
+### Upgrade notes
+
+- Run `make start` or `make migrate`: migrations `0010_repair_actions` and `0011_connection_model` add columns.
+- `SELFREPAIR_LOCAL_SERVICES=1` allows `http://localhost` connections. `make start` sets it; leave it empty on a server.
+
+### Documentation
+
+- Rewritten README and guides with diagrams, a documentation home, and new configuration, safety, operations and command-line pages. Claims the code doesn't support were removed, and known limits are listed.
+- Removed outdated stub pages and the finished placeholder plan.
+
+### Agent repair
+
 - Agent repair: approvals are bound to the exact plan (`plan_sha256` from the job must be sent to `/approve`); `{workspace}` in `SELFREPAIR_AGENT_REPAIR_CHECKS` lets checks run in a sandbox container; a replayed signed approve or draft-PR request is refused (regression test).
 
 ### Added
