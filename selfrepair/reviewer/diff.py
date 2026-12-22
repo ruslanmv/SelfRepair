@@ -139,7 +139,9 @@ def parse_github_files(files: list[dict]) -> list[DiffFile]:
     return parsed
 
 
-def limit_diff(files: list[DiffFile]) -> DiffSet:
+def limit_diff(
+    files: list[DiffFile], *, max_files: int = _MAX_FILES, max_chars: int = _MAX_PATCH_CHARS
+) -> DiffSet:
     """Cap review input. Truncation is reported; it is not a successful review."""
     kept: list[DiffFile] = []
     skipped = [item.path for item in files if is_generated(item.path)]
@@ -147,13 +149,13 @@ def limit_diff(files: list[DiffFile]) -> DiffSet:
     used = 0
     truncated = False
     for item in files:
-        if len(kept) >= _MAX_FILES:
+        if len(kept) >= max_files:
             truncated = True
             break
         patch = item.patch
-        if used + len(patch) > _MAX_PATCH_CHARS:
+        if used + len(patch) > max_chars:
             truncated = True
-            patch = patch[: max(0, _MAX_PATCH_CHARS - used)]
+            patch = patch[: max(0, max_chars - used)]
             item = item.model_copy(update={"patch": patch})
             kept.append(item)
             break

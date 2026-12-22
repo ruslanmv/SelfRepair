@@ -9,47 +9,25 @@
 </p>
 
 <p align="center">
-  <b>Find problems in your repositories, prepare tested fixes, and publish them only when a person says yes.</b>
+  <b>AI code reviews and tested fixes for your repositories. Nothing is published until you decide.</b>
 </p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#what-works-today">What works today</a> ·
+  <a href="#ai-reviews">AI Reviews</a> ·
+  <a href="#how-repairs-work">Repairs</a> ·
   <a href="docs/README.md">Documentation</a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/repair.jpg" alt="A tested fix in the SelfRepair console, with its diff" width="88%" /><br/>
-  <sub>A tested fix waiting for a decision, shown on a sample repository.</sub>
+  <img src="docs/assets/ai-reviews.jpg" alt="AI Reviews in the SelfRepair console, with findings and a comment draft" width="92%" />
 </p>
 
-## How it works
+SelfRepair is a self-hosted console for looking after GitHub and GitLab repositories. It reviews pull and merge requests, scans code for problems, and prepares fixes for you to approve.
 
-SelfRepair scans a copy of your code, matches what it finds to a fix, and runs your tests on the result. By default every fix then waits for approval.
-
-```mermaid
-flowchart LR
-    repo["Your repository"] --> scan["Scan a copy"]
-    scan --> plan["Match a fix<br/>and check policy"]
-    plan --> test["Apply and<br/>run your tests"]
-    test --> ask{"A person<br/>approves?"}
-    ask -->|Yes| pr["Draft PR"]
-    ask -->|No| stop["Nothing is pushed"]
-
-    classDef yours fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
-    classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
-    classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
-    classDef halt fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
-    class repo,ask yours
-    class scan,plan,test core
-    class pr good
-    class stop halt
-```
-
-- **Rules before AI.** Fixes made by a scan come from fixed rules, not a model.
-- **Drafts only.** SelfRepair never pushes to your default branch and never merges.
-- **Local folders stay untouched.** You get the fix as a diff to copy.
+- **Private reviews.** Every new request gets a review draft that only your workspace can see.
+- **You publish.** Review comments are copied and posted by you. Fixes become draft pull requests after approval, and are never merged.
+- **Your AI, or none.** Use a model on your own computer, a remote service, or only the built-in rules.
 
 ## Quick start
 
@@ -70,67 +48,61 @@ make start
 
 Scans run in Docker, so the first one downloads the scanner images. Stuck? See [installation and troubleshooting](docs/INSTALL.md).
 
-## Use your own AI
+## AI Reviews
 
-SelfRepair works without AI. Connect [OllaBridge](https://github.com/ruslanmv/ollabridge) for AI code reviews, and [GitPilot](https://github.com/ruslanmv/gitpilot) for AI-written fixes. They are separate apps, so you can install them in any order.
+SelfRepair reads each new request and drafts a comment, with findings that link to the exact lines. You edit it, copy it and post it. SelfRepair only reads from GitHub and GitLab here, so it can't comment, approve or merge.
+
+To start, connect an AI model under **Connections**, then turn on your repositories in **AI Reviews → Settings**. The [AI Reviews guide](docs/ai-reviews.md) covers webhooks, settings and security.
+
+## How repairs work
+
+SelfRepair scans a copy of your code, looks for a matching fix and runs your tests on the result. By default, every fix waits for approval.
 
 ```mermaid
 flowchart LR
-    you["You"] --> sr["SelfRepair<br/>scans, policy, pull requests"]
-    sr -->|"asks for a patch"| gp["GitPilot<br/>writes code"]
-    sr -->|"AI reviews"| ob["OllaBridge<br/>model gateway"]
-    gp --> ob
-    ob --> local["Models on<br/>this computer"]
-    ob --> cloud["Other AI services"]
+    repo["Your repository"] --> scan["Scan a copy"]
+    scan --> plan["Match a fix<br/>and check policy"]
+    plan --> test["Apply and<br/>run your tests"]
+    test --> ask{"A person<br/>approves?"}
+    ask -->|Yes| pr["Draft PR"]
+    ask -->|No| stop["Nothing is pushed"]
 
     classDef yours fill:#EDE9FE,stroke:#7C3AED,color:#1E1B4B
     classDef core fill:#E0F2FE,stroke:#0284C7,color:#0C4A6E
     classDef good fill:#DCFCE7,stroke:#16A34A,color:#14532D
-    classDef ext fill:#FEF3C7,stroke:#D97706,color:#78350F
-    class you yours
-    class sr,gp,ob core
-    class local good
-    class cloud ext
+    classDef halt fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D
+    class repo,ask yours
+    class scan,plan,test core
+    class pr good
+    class stop halt
 ```
 
-With OllaBridge running on your computer, open **Connections → OllaBridge Local → Connect**. SelfRepair finds it and suggests a model that keeps your code on your machine.
+Your default branch is never changed, and local folders stay untouched. See [safety and approvals](docs/safety.md).
 
-<p align="center">
-  <img src="docs/assets/ollabridge-local.jpg" alt="Connecting OllaBridge Local and choosing a model" width="62%" />
-</p>
+## Works with
 
-The [connections guide](docs/connector-setup.md) covers OllaBridge Local, OllaBridge Cloud, GitPilot and MatrixLab.
+| Service | Used for |
+|---|---|
+| GitHub, GitLab, Hugging Face, local folders | Your code |
+| [OllaBridge](https://github.com/ruslanmv/ollabridge) | AI models, on your computer or remote |
+| [GitPilot](https://github.com/ruslanmv/gitpilot) | Fixes written by AI |
+| Semgrep, Trivy, Gitleaks | Scans |
 
-## What works today
-
-SelfRepair is in beta. This table describes the code in this repository, not a roadmap.
-
-| Area | Status | Details |
-|---|---|---|
-| Connect repositories | ✅ Works | GitHub, GitLab, Hugging Face and local folders |
-| Scanning | 🟡 New | Semgrep, Trivy and Gitleaks, each in its own container. Tested with stand-ins, not yet with the real images |
-| Fixes from a scan | 🟡 Limited | Fixers exist for a missing Makefile, health test and `pyproject.toml` settings. The bundled scanners don't report those problems, so scans list findings but don't yet lead to a fix |
-| Draft pull requests | 🟡 New | GitHub and GitLab, after approval. Tested with stand-ins, not yet against the live services |
-| Pull request reviews | ✅ Works | Rule-based by default, AI optional; [off until you enable them](docs/reviewer/configuration.md) |
-| Fixes for AI-agent failures | ✅ Works | Sent by LangReplay and written by GitPilot; see [agent repair](docs/agent-repair.md) |
-| CI failures | 🟡 Records only | Stored from GitHub webhooks; nothing is rerun or repaired |
-| Schedules and routines | 🟡 Saved only | You can define them, but nothing runs them yet |
-| Ask AI, and the audit side panel | ⚪ Preview | Both show sample content. The **Audit log** page is real |
+The AI services are optional and separate. Add them in any order with the [connections guide](docs/connector-setup.md).
 
 ## Documentation
 
 | I want to… | Read |
 |---|---|
 | Install it or fix a problem | [Installation](docs/INSTALL.md) |
-| Connect local or cloud AI | [Connections](docs/connector-setup.md) |
+| Review pull and merge requests | [AI Reviews](docs/ai-reviews.md) |
+| Connect local or remote AI | [Connections](docs/connector-setup.md) |
 | Change a setting | [Configuration](docs/configuration.md) |
-| Understand the design | [Architecture](docs/architecture.md) |
-| Know what it may change | [Safety and approvals](docs/safety.md) |
 | Run it day to day | [Operations](docs/runbook.md) |
+| Understand the design | [Architecture](docs/architecture.md) |
 | Call it from code | [API](docs/api.md) and [command line](docs/cli.md) |
-| Review pull requests | [Reviewer](docs/reviewer/architecture.md) |
 
-The [documentation home](docs/README.md) lists every guide.
+SelfRepair is in beta. The [roadmap](docs/ROADMAP.md) lists what is ready and what isn't yet, and the [documentation home](docs/README.md) lists every guide.
 
 ## Contributing
 
@@ -140,7 +112,7 @@ Branch from `ultimate` and open pull requests into it. Before you push, run:
 make verify
 ```
 
-It runs the linters, the unit tests and the console build. See [CONTRIBUTING.md](CONTRIBUTING.md), and report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+It runs the linters, all unit tests and the console build. See [CONTRIBUTING.md](CONTRIBUTING.md), and report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

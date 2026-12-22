@@ -107,6 +107,7 @@ class LLMReviewEngine:
     """Single-pass, high-precision model reviewer. No tools; read-only by construction."""
 
     name = "llm"
+    system_prompt = SYSTEM_PROMPT
 
     def __init__(
         self,
@@ -138,6 +139,7 @@ class LLMReviewEngine:
         self._transport = transport
         self._clock = clock
         self._sleep = sleep
+        self.tokens_used = 0
         # Used only for a part the main model could not answer (rate limits,
         # replies that are not JSON). Empty: no fallback, the part is reported.
         self._fallback = fallback_model if fallback_model is not None else _first_env(
@@ -147,13 +149,38 @@ class LLMReviewEngine:
     def model_id(self) -> str:
         return self._model
 
-    def review(self, event: ReviewEvent, diff: DiffSet, config: ReviewerConfig) -> ReviewReport:
+    def _check_configured(self) -> None:
         if self._connection is not None and not self._connection.base_url:
             raise EngineUnavailable(self._connection.detail or "OllaBridge is not usable")
         if not self._url:
             raise EngineUnavailable("review model URL is not configured (SELFREPAIR_REVIEW_LLM_URL)")
         if not self._model:
             raise EngineUnavailable("review model is not configured (SELFREPAIR_REVIEW_MODEL)")
+
+    def _ask_all(
+        self, prompts: list[str], deadline: float
+    ) -> list[tuple[dict[str, Any] | None, str | None]]:
+        """Ask about every part. Each answer is `(reply, problem)`, in order."""
+
+        def run(prompt: str) -> tuple[dict[str, Any] | None, str | None]:
+            if deadline - self._clock() < 5:
+                return None, "time budget reached"
+            try:
+                return self._ask(prompt, deadline)
+            except _Fatal:
+                raise
+            except EngineUnavailable as exc:
+                return None, exc.reason
+
+        results: list[tuple[dict[str, Any] | None, str | None]] = [(None, None)] * len(prompts)
+        with ThreadPoolExecutor(max_workers=_PARALLEL) as pool:
+            futures = {pool.submit(run, prompt): i for i, prompt in enumerate(prompts)}
+            for future in as_completed(futures):
+                results[futures[future]] = future.result()  # _Fatal propagates
+        return results
+
+    def review(self, event: ReviewEvent, diff: DiffSet, config: ReviewerConfig) -> ReviewReport:
+        self._check_configured()
         deadline = self._clock() + config.execution.max_runtime_seconds
         chunks = chunk_diff(diff)
         findings: list[FindingDraft] = []
@@ -164,23 +191,9 @@ class LLMReviewEngine:
         planned = chunks[:_MAX_CALLS]
         if len(chunks) > _MAX_CALLS:
             reason = f"diff too large: reviewed {_MAX_CALLS} of {len(chunks)} parts"
-        results: dict[int, tuple[dict[str, Any] | None, str | None]] = {}
-
-        def run(index: int) -> tuple[dict[str, Any] | None, str | None]:
-            if deadline - self._clock() < 5:
-                return None, "time budget reached"
-            prompt = _user_prompt(event, planned[index], index, len(chunks))
-            try:
-                return self._ask(prompt, deadline)
-            except _Fatal:
-                raise
-            except EngineUnavailable as exc:
-                return None, exc.reason
-
-        with ThreadPoolExecutor(max_workers=_PARALLEL) as pool:
-            futures = {pool.submit(run, i): i for i in range(len(planned))}
-            for future in as_completed(futures):
-                results[futures[future]] = future.result()  # _Fatal propagates
+        results = self._ask_all(
+            [_user_prompt(event, part, i, len(chunks)) for i, part in enumerate(planned)], deadline
+        )
         for index in range(len(planned)):
             parsed, problem = results[index]
             if problem == "time budget reached" and parsed is None:
@@ -280,7 +293,7 @@ class LLMReviewEngine:
             "temperature": 0,
             "max_tokens": _MAX_TOKENS,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": self.system_prompt},
                 {"role": "user", "content": prompt},
             ],
         }
@@ -304,9 +317,19 @@ class LLMReviewEngine:
             raise EngineUnavailable(f"model endpoint returned {response.status_code}")
         try:
             data = response.json()
+            self._count_tokens(data, prompt)
             return str(data["choices"][0]["message"]["content"] or "")
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise EngineUnavailable("model returned an unexpected response") from exc
+
+
+    def _count_tokens(self, data: Any, prompt: str) -> None:
+        usage = data.get("usage") if isinstance(data, dict) else None
+        total = usage.get("total_tokens") if isinstance(usage, dict) else None
+        # Some gateways report no usage, or only the reply. The prompt alone is
+        # about one token per 4 characters, so never count less than that.
+        least = (len(self.system_prompt) + len(prompt)) // 4
+        self.tokens_used += max(total if isinstance(total, int) else 0, least)
 
 
 # ── diff rendering ───────────────────────────────────────────────────────────

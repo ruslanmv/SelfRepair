@@ -19,6 +19,7 @@ flowchart LR
 |---|---|
 | [Installation](INSTALL.md) | Setup, ports, Docker and common errors |
 | [Connections](connector-setup.md) | OllaBridge Local and Cloud, GitPilot, MatrixLab |
+| [AI Reviews](ai-reviews.md) | Private review drafts for pull and merge requests |
 | [Configuration](configuration.md) | Environment variables and `.selfrepair.yml` |
 | [Operations](runbook.md) | Accounts, daily work, logs, updates and recovery |
 | [Safety and approvals](safety.md) | What SelfRepair may change, and who decides |
@@ -34,11 +35,13 @@ flowchart LR
 | [Console](../frontend/README.md) | The React frontend |
 | [RPC contract](design/v1-rpc-contract.md) | The stable `selfrepair/v1` contract |
 
-## Reviews and agent repair
+## PR checks and agent repair
+
+PR checks post their result on the request. For private drafts, see [AI Reviews](ai-reviews.md).
 
 | Guide | What it covers |
 |---|---|
-| [How reviews work](reviewer/architecture.md) | Engines, results and remediation |
+| [How PR checks work](reviewer/architecture.md) | Engines, results and remediation |
 | [What a review looks like](reviewer/codex-style.md) | Comments, badges and commands |
 | [Review configuration](reviewer/configuration.md) | Turning reviews on, and tuning them |
 | [Review deployment](reviewer/deployment.md) | GitHub App, webhooks and branch protection |

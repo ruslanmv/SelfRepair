@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### AI Reviews
+
+- **AI Reviews**: new pull and merge requests on GitHub and GitLab are reviewed in the background, and the result is a private comment draft to edit, copy and post by hand. SelfRepair never posts it. Off until an admin turns it on; see `docs/ai-reviews.md`.
+- The older **Reviews** page is now called **PR checks**. Nothing else about it changed.
+
 ### Console and connections
 
 - **OllaBridge Local**: a connection for the OllaBridge running on this computer, found automatically, with a model picker that separates models on this computer from ones that send code elsewhere. While connected, SelfRepair's own AI calls never fall back to the cloud.
@@ -18,6 +23,7 @@
 
 ### Upgrade notes
 
+- Migration `0012_ai_reviews` adds five tables and changes no existing one.
 - Run `make start` or `make migrate`: migrations `0010_repair_actions` and `0011_connection_model` add columns.
 - `SELFREPAIR_LOCAL_SERVICES=1` allows `http://localhost` connections. `make start` sets it; leave it empty on a server.
 

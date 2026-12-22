@@ -45,7 +45,8 @@ curl -b cookies.txt http://localhost:8000/v1/repos
 | `/v1/jobs` | Start, follow, cancel and retry scans. `/{id}/events/stream` sends live events |
 | `/v1/findings` | Problems found |
 | `/v1/repairs` | Fixes: diff, approve, reject, validate again, publish |
-| `/v1/reviews`, `/v1/review-settings` | [Pull request reviews](reviewer/api.md) |
+| `/v1/ai-reviews` | [AI Reviews](ai-reviews.md#api): private drafts |
+| `/v1/reviews`, `/v1/review-settings` | [PR checks](reviewer/api.md) |
 | `/v1/issues`, `/v1/inbox` | Outside issues, and what needs attention |
 | `/v1/connections` | [AI services](connector-setup.md) |
 | `/v1/notifications` | The bell |

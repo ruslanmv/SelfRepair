@@ -59,7 +59,7 @@ Keep both of these:
 | You see | Do this |
 |---|---|
 | **Scan failed**, "no scanner could run" | Start Docker, and check that the user running the worker can use it |
-| A scan finds problems but makes no fix | Expected for now: the bundled scanners don't report what the [built-in fixers](../README.md#what-works-today) handle |
+| A scan finds problems but makes no fix | Expected for now: the bundled scanners don't report what the [built-in fixers](ROADMAP.md#status) handle |
 | "Approve this fix first" | An admin or reviewer has to approve it in **Repairs** |
 | "The fix no longer applies" | The code changed. Scan the repository again |
 | "The access token may be read-only" | Connect a token that can write to the repository |

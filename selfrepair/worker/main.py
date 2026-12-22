@@ -13,6 +13,10 @@ Registers these job functions:
   push and pull_request through `selfrepair.reviewer.dispatcher`.
 - `ingest_gitlab_webhook(event_type, payload, delivery_id=None)`: Merge
   Request Hooks go to the reviewer, issue hooks to Issue Watch.
+  Both also go to AI Reviews (`selfrepair.ai_reviews`), which drafts private
+  reviews and never posts.
+- `run_ai_review(review_id)`: one private review. `sync_ai_reviews` runs every
+  ten minutes, for repositories without webhooks.
 - `retry_review(review_id)` and `remediate_review(review_id, task_id)`:
   enqueued by `/v1/reviews`.
 - `publish_pr(repair_id)` and `rerun_validation(repair_id)`: enqueued by
@@ -27,6 +31,7 @@ import logging
 import uuid
 from typing import Any
 
+from arq import cron
 from arq.connections import RedisSettings
 
 from selfrepair.issues.comments import post_external_issue_comment
@@ -176,6 +181,9 @@ async def ingest_webhook(
             payload=payload,
         )
 
+    if event_type == "pull_request":
+        await _private_review(ctx, "github", payload)
+
     if event_type in {"push", "pull_request"}:
         from selfrepair.reviewer.dispatcher import dispatch_github_review_event
 
@@ -211,6 +219,7 @@ async def ingest_gitlab_webhook(
     Issue Watch. Anything else is ignored by that dispatcher.
     """
     if event_type == "Merge Request Hook":
+        await _private_review(ctx, "gitlab", payload)
         from selfrepair.reviewer.dispatcher import dispatch_gitlab_review_event
 
         return await dispatch_gitlab_review_event(
@@ -222,6 +231,34 @@ async def ingest_gitlab_webhook(
     return await dispatch_gitlab_issue_event(
         ctx=ctx, event_type=event_type, payload=payload
     )
+
+
+async def _private_review(ctx: dict[str, Any], provider: str, payload: dict[str, Any]) -> None:
+    """Hand the event to AI Reviews. A problem there must not stop the check."""
+    from selfrepair.ai_reviews.service import handle_webhook
+
+    sessionmaker = ctx.get("sessionmaker")
+    if sessionmaker is None:
+        return
+    redis = ctx.get("redis")
+    try:
+        await handle_webhook(sessionmaker, redis.enqueue_job if redis else None, provider, payload)
+    except Exception:
+        logger.exception("ai review could not record a %s event", provider)
+
+
+async def run_ai_review(ctx: dict[str, Any], review_id: str) -> str:
+    """Write one private review draft. Nothing is posted."""
+    from selfrepair.ai_reviews.service import run_review
+
+    return await run_review(ctx, review_id)
+
+
+async def sync_ai_reviews(ctx: dict[str, Any], org_id: str | None = None) -> str:
+    """Find new requests and commits in repositories that have no webhook."""
+    from selfrepair.ai_reviews.service import sync_requests
+
+    return await sync_requests(ctx, org_id)
 
 
 async def retry_review(ctx: dict[str, Any], review_id: str) -> str:
@@ -275,6 +312,8 @@ class WorkerSettings:
         ingest_webhook,
         ingest_gitlab_webhook,
         retry_review,
+        run_ai_review,
+        sync_ai_reviews,
         remediate_review,
         publish_pr,
         rerun_validation,
@@ -283,6 +322,9 @@ class WorkerSettings:
         sync_external_issues,
         scheduled_sync_external_issues,
         agent_repair_step,
+    ]
+    cron_jobs = [
+        cron(sync_ai_reviews, minute=set(range(0, 60, 10)), run_at_startup=False),
     ]
     on_startup = startup
     on_shutdown = shutdown

@@ -358,7 +358,7 @@ export const Reviews = ({ reviewId, onNav }) => {
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: "var(--t-24)", fontWeight: 600 }}>
-            <Icon name="audit" s={18} /> Reviews
+            <Icon name="audit" s={18} /> PR checks
           </h1>
           <p className="muted" style={{ margin: "2px 0 0", fontSize: "var(--t-13)" }}>
             Check <code>SelfRepair / Review</code> on pushes, pull requests and merge requests

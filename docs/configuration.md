@@ -50,7 +50,7 @@ A connection saved in the console wins. These are used only when nothing is save
 | GitPilot | `SELFREPAIR_GITPILOT_URL`, then `GITPILOT_URL` | `SELFREPAIR_GITPILOT_TOKEN`, then `GITPILOT_TOKEN` |
 | MatrixLab | `SELFREPAIR_MATRIXLAB_URL`, then `MATRIXLAB_URL` | `SELFREPAIR_MATRIXLAB_TOKEN`, then `MATRIXLAB_TOKEN` |
 
-`OLLABRIDGE_MODEL`, then `OPENAI_MODEL`, chooses the model for JSON-RPC repair suggestions. Reviews use `SELFREPAIR_REVIEW_MODEL`.
+`OLLABRIDGE_MODEL`, then `OPENAI_MODEL`, chooses the model for JSON-RPC repair suggestions. [AI Reviews](ai-reviews.md#server-settings) and PR checks use `SELFREPAIR_REVIEW_MODEL`.
 
 Webhooks and the GitHub App are covered in [review deployment](reviewer/deployment.md), and agent repair in [its own guide](agent-repair.md#1-turn-it-on).
 

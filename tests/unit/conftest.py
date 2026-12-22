@@ -21,7 +21,7 @@ async def console(tmp_path):
     from selfrepair.api.deps import db_session
     from selfrepair.api.main import build_app
     from selfrepair.api.routes import issues as issues_route
-    from selfrepair.persistence import models as m
+    from selfrepair.persistence import ai_review_models as ai, models as m
     from selfrepair.persistence.auth_models import UserCredential
     from selfrepair.persistence.connector_models import ServiceConnection
     from selfrepair.persistence.console_models import Notification, Session
@@ -34,6 +34,8 @@ async def console(tmp_path):
         m.Org, m.User, m.Repo, m.Job, m.JobEvent, m.Finding, m.Repair, m.PolicyDecision,
         m.AuditLog, m.ExternalIssue, m.ExternalIssueAction, m.Provenance,
         ServiceConnection, Notification, Session, UserCredential, AgentRepair,
+        ai.AIReviewRequest, ai.AIReview, ai.AIReviewFinding, ai.AIReviewUserState,
+        ai.AIReviewSettingsRow,
     )
     async with engine.begin() as conn:
         await conn.run_sync(

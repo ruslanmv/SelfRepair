@@ -40,6 +40,8 @@ flowchart TB
 - **On this computer:** your code stays on your machine. SelfRepair suggests one of these.
 - **Through another service:** OllaBridge passes your code on to that service.
 
+![Connecting OllaBridge Local and choosing a model](assets/ollabridge-local.jpg)
+
 **If it isn't found,** check that OllaBridge is running, then choose **Check again**. For another port, enter its address, such as `http://localhost:11500`. If OllaBridge asks for a key, use the one it prints when it starts.
 
 The address must be this computer. The card is off on servers, unless `SELFREPAIR_LOCAL_SERVICES=1` is set.

@@ -8,6 +8,7 @@ import {
   useRepoSources,
   useRepoSourceToken,
 } from "../hooks/useRepos.js";
+import { useDialog } from "../hooks/useDialog.js";
 
 const MAX_ADD = 50;
 
@@ -59,38 +60,6 @@ function since(iso) {
   if (days < 30) return `updated ${days}d ago`;
   if (days < 365) return `updated ${Math.floor(days / 30)}mo ago`;
   return `updated ${Math.floor(days / 365)}y ago`;
-}
-
-/** Focus trap and Escape, restoring focus on close. */
-function useDialog(onClose) {
-  const ref = React.useRef(null);
-  const close = React.useRef(onClose);
-  close.current = onClose;
-  React.useEffect(() => {
-    const before = document.activeElement;
-    ref.current?.focus();
-    const onKey = (event) => {
-      if (event.key === "Escape") close.current();
-      if (event.key !== "Tab" || !ref.current) return;
-      const items = [
-        ...ref.current.querySelectorAll(
-          "a[href],button:not([disabled]),input:not([disabled])",
-        ),
-      ];
-      if (!items.length) return;
-      const edge = event.shiftKey ? items[0] : items[items.length - 1];
-      if (document.activeElement === edge) {
-        event.preventDefault();
-        (event.shiftKey ? items[items.length - 1] : items[0]).focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      before?.focus?.();
-    };
-  }, []);
-  return ref;
 }
 
 const Loading = ({ children }) => (

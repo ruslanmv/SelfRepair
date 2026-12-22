@@ -15,6 +15,23 @@ flowchart LR
     class later ext
 ```
 
+## Status
+
+This describes the code in this repository.
+
+| Area | Status | Details |
+|---|---|---|
+| Connect repositories | ✅ Works | GitHub, GitLab, Hugging Face and local folders |
+| Scanning | 🟡 New | Semgrep, Trivy and Gitleaks, each in its own container. Tested with stand-ins, not yet with the real images |
+| Fixes from a scan | 🟡 Limited | Fixers exist for a missing Makefile, health test and `pyproject.toml` settings. The bundled scanners don't report those problems, so scans list findings but don't yet lead to a fix |
+| Draft pull requests | 🟡 New | GitHub and GitLab, after approval. Tested with stand-ins, not yet against the live services |
+| AI Reviews | 🟡 New | Private drafts for pull and merge requests. Tested with stand-ins and a local model, not yet against the live services; see [AI Reviews](ai-reviews.md) |
+| PR checks | ✅ Works | Posted on the request. Rule-based by default, AI optional; [off until you enable them](reviewer/configuration.md) |
+| Fixes for AI-agent failures | ✅ Works | Sent by LangReplay and written by GitPilot; see [agent repair](agent-repair.md) |
+| CI failures | 🟡 Records only | Stored from GitHub webhooks; nothing is rerun or repaired |
+| Schedules and routines | 🟡 Saved only | You can define them, but nothing runs them yet |
+| Ask AI, and the audit side panel | ⚪ Preview | Both show sample content. The **Audit log** page is real |
+
 ## Done
 
 - Postgres storage, migrations, and a worker with live job events
@@ -22,7 +39,7 @@ flowchart LR
 - Repositories from GitHub, GitLab, Hugging Face and local folders
 - Semgrep, Trivy and Gitleaks as container plugins
 - Policy checks, approvals, and draft PRs on GitHub and GitLab
-- Pull request reviews, and agent repair through GitPilot
+- AI Reviews, PR checks, and agent repair through GitPilot
 - OllaBridge Local and Cloud connections
 
 ## Next
@@ -30,6 +47,7 @@ flowchart LR
 - **Make scans lead to fixes.** Report the problems the built-in fixers handle, or add fixers for what the scanners report.
 - **Run validation in a container** instead of on the worker's machine.
 - **Refuse to publish without the secret check** in production.
+- **Try AI Reviews and draft PRs against live GitHub and GitLab.**
 - **Check the organization** on every outside-issue action.
 - **Replace sample content** in Ask AI and the audit side panel.
 

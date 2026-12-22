@@ -7,7 +7,7 @@
         status logs logs-api logs-worker logs-frontend \
         run-api run-worker \
         docker-build docker-up docker-down docker-logs hf-space \
-        frontend-install frontend-dev frontend-build frontend-lint frontend-docker \
+        frontend-install frontend-dev frontend-build frontend-lint frontend-test frontend-docker \
         ci clean
 
 # ---------- Configuration ----------
@@ -447,6 +447,9 @@ frontend-build: ## Build static prod bundle into frontend/dist
 frontend-lint: ## ESLint the frontend
 	cd $(FRONTEND_DIR) && npm run lint
 
+frontend-test: ## Run the frontend tests
+	cd $(FRONTEND_DIR) && npm test
+
 frontend-docker: ## Build the nginx-served console image
 	docker build -t selfrepair-console:dev $(FRONTEND_DIR)
 
@@ -454,7 +457,7 @@ frontend-docker: ## Build the nginx-served console image
 
 ci: lint test ## What CI runs: lint + unit tests
 
-verify: lint test frontend-lint frontend-build ## Full pre-push check: ruff + pytest + ESLint + vite build
+verify: lint test frontend-lint frontend-test frontend-build ## Full pre-push check: ruff + pytest + ESLint + frontend tests + vite build
 
 clean: ## Remove build artefacts and caches (does not stop services or remove .venv)
 	find . -name "__pycache__" -type d -prune -exec rm -rf {} +

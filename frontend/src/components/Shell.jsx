@@ -19,9 +19,10 @@ const NAV = [
   { id: "findings", label: "Findings", icon: "findings" },
   { id: "repairs", label: "Repairs", icon: "repairs" },
   { id: "issues", label: "Open Issues", icon: "findings" },
+  { id: "ai-reviews", label: "AI Reviews", icon: "pullRequest" },
   { id: "jobs", label: "Jobs", icon: "jobs" },
   { id: "routines", label: "Routines", icon: "branch" },
-  { id: "reviews", label: "Reviews", icon: "audit" },
+  { id: "reviews", label: "PR checks", icon: "audit" },
   { section: "Govern" },
   { id: "policies", label: "Policies", icon: "policies" },
   { id: "audit", label: "Audit log", icon: "audit" },
@@ -36,8 +37,12 @@ const NAV = [
 
 // Real, live nav badges: only render a count when the backend reports a
 // positive number (no fabricated placeholder values).
-const NavBadge = ({ value }) => {
+const NavBadge = ({ value, unread }) => {
   if (value == null || value === 0) return null;
+  if (unread)
+    return (
+      <span className="nav-unread" aria-label={`${value} unread`}>{value > 99 ? "99+" : value}</span>
+    );
   const display = typeof value === "number" && value >= 1000 ? `${(value / 1000).toFixed(1)}k` : value;
   return (
     <span className="faint mono" style={{ fontSize: 11 }}>
@@ -107,13 +112,19 @@ export const Sidebar = ({ route, onNav, onAccountAction, user, onClose, counts =
           <div
             key={item.id}
             className={`nav-item ${active ? "is-active" : ""}`}
+            role="link"
+            tabIndex={0}
+            aria-current={active ? "page" : undefined}
             onClick={() => onNav(item.id)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") onNav(item.id);
+            }}
           >
             <span className="nav-ico">
               <Icon name={item.icon} s={15} />
             </span>
             <span style={{ flex: 1 }}>{item.label}</span>
-            <NavBadge value={counts[item.id]} />
+            <NavBadge value={counts[item.id]} unread={item.id === "ai-reviews"} />
           </div>
         );
       })}
@@ -172,9 +183,10 @@ const CMD_ITEMS = [
   { kind: "Page", label: "Findings", id: "findings", route: "findings" },
   { kind: "Page", label: "Repairs", id: "repairs", route: "repairs" },
   { kind: "Page", label: "Open Issues", id: "issues", route: "issues" },
+  { kind: "Page", label: "AI Reviews", id: "ai-reviews", route: "ai-reviews" },
   { kind: "Page", label: "Jobs", id: "jobs", route: "jobs" },
   { kind: "Page", label: "Routines", id: "routines", route: "routines" },
-  { kind: "Page", label: "Reviews", id: "reviews", route: "reviews" },
+  { kind: "Page", label: "PR checks", id: "reviews", route: "reviews" },
   { kind: "Page", label: "Policies", id: "policies", route: "policies" },
   { kind: "Page", label: "Audit log", id: "audit", route: "audit" },
   { kind: "Page", label: "Connections", id: "connections", route: "connections" },

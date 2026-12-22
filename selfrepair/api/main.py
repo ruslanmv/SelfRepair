@@ -35,6 +35,7 @@ from selfrepair.api.middleware import (
 from selfrepair.api.routes import (
     admin,
     agent_repairs,
+    ai_reviews,
     audit,
     auth,
     ci,
@@ -160,6 +161,7 @@ def build_app() -> FastAPI:
     app.include_router(notifications.router)
     app.include_router(admin.router)
     app.include_router(reviews.router)
+    app.include_router(ai_reviews.router)
     app.include_router(findings.router)
     app.include_router(repairs.router)
     app.include_router(jobs.router)

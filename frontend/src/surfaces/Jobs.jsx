@@ -1,4 +1,5 @@
 import { Pill, StateBadge } from "../components/atoms.jsx";
+import { useAIReviewStats } from "../hooks/useAIReviews.js";
 import { useJobs } from "../hooks/useJobs.js";
 
 function formatDuration(startedAt, finishedAt) {
@@ -24,6 +25,7 @@ function formatStarted(iso) {
 
 export const Jobs = ({ onNav }) => {
   const { data, isLoading, isError, error } = useJobs({ limit: 100 });
+  const reviewing = useAIReviewStats().data?.reviewing || 0;
   const items = data?.items || [];
   const running = items.filter((j) => [
     "queued", "cloning", "analyzing", "scanning", "planning",
@@ -38,6 +40,11 @@ export const Jobs = ({ onNav }) => {
             <span className="live" style={{ fontSize: 11 }}>{running.length} running</span> · {data?.count || 0} loaded
           </p>
         </div>
+        {reviewing > 0 && (
+          <button className="btn" onClick={() => onNav("ai-reviews")}>
+            {reviewing} AI {reviewing === 1 ? "review" : "reviews"} running
+          </button>
+        )}
       </div>
       <div className="card" style={{ padding: 0, overflow: "hidden" }}>
         {isLoading && (

@@ -26,6 +26,8 @@ flowchart LR
     class stop halt
 ```
 
+![A tested fix waiting for a decision, with its diff](assets/repair.jpg)
+
 These hold for every fix:
 
 - **Your default branch is never pushed to**, and nothing is merged.
