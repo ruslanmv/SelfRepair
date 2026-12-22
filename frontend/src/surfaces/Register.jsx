@@ -15,6 +15,19 @@ const inputStyle = {
 
 const labelStyle = { display: "block", fontSize: 12, margin: "12px 0 6px" };
 
+// Only the Hugging Face Space serves /v1/auth/register. The main SelfRepair API
+// has no self-service sign-up (an admin creates accounts), so it answers 404:
+// say that instead of showing a bare "Not Found".
+function signupUnavailableMessage(email) {
+  const message =
+    "This server doesn't offer self-service sign-up. Ask an administrator " +
+    "to create your account, then sign in.";
+  if (!import.meta.env.DEV) return message;
+  return `${message} Locally: make bootstrap-admin ADMIN_EMAIL=${
+    email || "you@example.com"
+  }`;
+}
+
 export function Register({ onLogin }) {
   const [username, setUsername] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -37,7 +50,11 @@ export function Register({ onLogin }) {
       const res = await register({ username, email, password });
       setSent({ email: res.email || email, delivery: res.delivery });
     } catch (err) {
-      setError(String(err?.detail || err?.message || "Could not create account."));
+      if (err?.status === 404 || err?.status === 405) {
+        setError(signupUnavailableMessage(email));
+      } else {
+        setError(String(err?.detail || err?.message || "Could not create account."));
+      }
     } finally {
       setBusy(false);
     }

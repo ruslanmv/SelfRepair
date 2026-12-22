@@ -2,6 +2,8 @@
 # Bring up: docker compose -f deploy/compose/docker-compose.dev.yml up
 # Run migrations once before api/worker:
 #   docker compose -f deploy/compose/docker-compose.dev.yml run --rm migrate
+# Host ports default to 5432/6379. `make start-deps` sets SELFREPAIR_PG_PORT and
+# SELFREPAIR_REDIS_PORT to the next free ports when another stack holds those.
 
 services:
   postgres:
@@ -11,7 +13,7 @@ services:
       POSTGRES_PASSWORD: selfrepair
       POSTGRES_DB: selfrepair
     ports:
-      - "5432:5432"
+      - "${SELFREPAIR_PG_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,7 +25,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "${SELFREPAIR_REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
