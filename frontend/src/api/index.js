@@ -15,3 +15,4 @@ export * as routines from "./routines.js";
 export * as integrations from "./integrations.js";
 export * as issues from "./issues.js";
 export * as reviews from "./reviews.js";
+export * as aiReviews from "./aiReviews.js";

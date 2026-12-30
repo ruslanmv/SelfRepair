@@ -1,4 +1,8 @@
-# SelfRepair Routines
+# Routines
+
+> [!NOTE]
+> You can create routines, but nothing runs them yet. See
+> [the execution boundary](#execution-boundary-in-this-change).
 
 Routines model repeatable repository-maintenance workflows without giving an AI
 an implicit path to merge protected branches.

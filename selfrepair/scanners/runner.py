@@ -71,8 +71,11 @@ def run_scanner(
         "--memory", plugin.runtime.memory,
         "-v", f"{workspace}:/in:ro",
         "-v", f"{output_root}:/out",
+        # cmd[0] is the program. Images such as gitleaks and trivy set it as their
+        # entrypoint too, which would otherwise run `gitleaks gitleaks detect`.
+        "--entrypoint", plugin.runtime.cmd[0],
         plugin.runtime.image,
-        *plugin.runtime.cmd,
+        *plugin.runtime.cmd[1:],
     ]
     logger.info("running scanner %s", plugin.id)
     try:

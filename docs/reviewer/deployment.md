@@ -67,7 +67,7 @@ Compose passes these to both the API and the worker. Tasks are created with `POS
 
 ## Console
 
-The console has a **Reviews** page: run list, run detail with findings, retry for incomplete runs, a per-finding GitPilot dry run, the remediation task list, and the organization default settings.
+The console has a **PR checks** page: run list, run detail with findings, retry for incomplete runs, a per-finding GitPilot dry run, the remediation task list, and the organization default settings.
 
 ## Verifying the database
 

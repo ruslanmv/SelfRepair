@@ -7,7 +7,7 @@ inputs:
 outputs:
   - findings.sarif
 
-# `--config=auto` pulls rulesets from the Semgrep registry on first run, so
+# `p/default` pulls rulesets from the Semgrep registry on first run, so
 # this manifest opts into bridge networking. Air-gapped operators should
 # build a custom image (see Dockerfile in this directory) that pre-fetches
 # the ruleset and switch network to `none`.
@@ -16,7 +16,7 @@ runtime:
   cmd:
     - "semgrep"
     - "scan"
-    - "--config=auto"
+    - "--config=p/default"  # "auto" is refused when metrics are off
     - "--sarif"
     - "--output=/out/findings.sarif"
     - "--timeout=240"

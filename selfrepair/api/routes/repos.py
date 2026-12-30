@@ -1,8 +1,8 @@
 """`/v1/repos` — inventory listing, detail, and sync mutation.
 
 The SPA's read needs (list, detail, summary, config) + a single
-mutation (`/sync`) that hands off to the worker. Create / patch /
-delete are deferred to a follow-up batch.
+mutation (`/sync`) that hands off to the worker. Connecting, removing and
+restoring repositories live in `repo_sources.py`.
 """
 from __future__ import annotations
 
@@ -191,6 +191,7 @@ async def sync_repos(
         try:
             await queue.enqueue_job(
                 "sync_repo",
+                str(ctx.org_id),
                 str(body.repo_id) if body.repo_id else None,
             )
         except Exception:

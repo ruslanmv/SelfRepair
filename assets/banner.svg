@@ -64,7 +64,7 @@
 
     <rect x="354" y="240" width="76" height="26" rx="13" fill="#22D3EE" opacity="0.15"
           stroke="#22D3EE" stroke-width="1" stroke-opacity="0.4"/>
-    <text x="392" y="258" fill="#67E8F9" text-anchor="middle">stable</text>
+    <text x="392" y="258" fill="#67E8F9" text-anchor="middle">beta</text>
 
     <rect x="440" y="240" width="100" height="26" rx="13" fill="#A78BFA" opacity="0.15"
           stroke="#A78BFA" stroke-width="1" stroke-opacity="0.4"/>

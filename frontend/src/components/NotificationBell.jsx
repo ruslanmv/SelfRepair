@@ -22,6 +22,9 @@ function relativeTime(iso) {
   return d.toLocaleDateString();
 }
 
+// Where a notification leads; everything else is a request in the Inbox.
+const PAGES = { job: "job", repair: "repair" };
+
 const KIND_TONE = {
   request_received: "info",
   report_ready: "ok",
@@ -58,9 +61,9 @@ export const NotificationBell = ({ onNav }) => {
   const handleClick = (n) => {
     if (!n.read) markRead.mutate(n.id);
     setOpen(false);
-    // A notification with a link points at a job; route to the Inbox so the
-    // operator can see the request + its report.
-    if (n.link && onNav) onNav("inbox", n.link);
+    if (!n.link || !onNav) return;
+    if (n.target_type === "external_issue") onNav("issues");
+    else onNav(PAGES[n.target_type] || "inbox", n.link);
   };
 
   return (

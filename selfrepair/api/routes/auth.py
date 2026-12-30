@@ -17,6 +17,12 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
 from selfrepair.api.deps import SessionDep
+from selfrepair.auth.accounts import (
+    MIN_PASSWORD_LENGTH,
+    EmailTakenError,
+    register_user,
+    signup_enabled,
+)
 from selfrepair.auth.cookies import (
     COOKIE_NAME,
     clear_session_cookie,
@@ -51,6 +57,11 @@ class LoginRequest(BaseModel):
     )
 
 
+class RegisterRequest(BaseModel):
+    email: EmailStr = Field(max_length=320)
+    password: str = Field(max_length=256)
+
+
 def _serialize_user(user: User, org: Org) -> dict[str, Any]:
     return {
         "user": {
@@ -78,6 +89,32 @@ async def _find_user(session, email: str, org_id: uuid.UUID | None):
 
 async def _find_org(session, org_id: uuid.UUID) -> Org | None:
     return await session.get(Org, org_id)
+
+
+@router.post("/v1/auth/register", status_code=status.HTTP_201_CREATED)
+async def register(body: RegisterRequest, session: SessionDep) -> dict[str, Any]:
+    if not signup_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Sign-up is turned off on this server. Ask an administrator "
+                "to create your account."
+            ),
+        )
+    if len(body.password) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters.",
+        )
+    try:
+        user = await register_user(session, body.email, body.password)
+    except EmailTakenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Sign in instead.",
+        ) from exc
+    # "active": no email verification step, unlike the Hugging Face Space.
+    return {"status": "active", "email": user.email, "role": user.role.value}
 
 
 @router.post("/v1/auth/login")
@@ -110,6 +147,13 @@ async def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid credentials",
+        )
+
+    if user.disabled_at is not None:
+        # Only said to someone who knows the password.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is deactivated. Ask an administrator.",
         )
 
     # Opportunistic rehash on weak parameters.

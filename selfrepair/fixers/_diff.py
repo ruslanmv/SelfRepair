@@ -27,12 +27,12 @@ def make_unified_diff(
         after.splitlines(keepends=True),
         fromfile=f"a/{file_path}",
         tofile=f"b/{file_path}",
-        lineterm="",
     )
-    out = "".join(diff)
-    if not out.endswith("\n"):
-        out += "\n"
-    return out
+    # difflib leaves a last line without a newline as it is; git wants it marked.
+    return "".join(
+        line if line.endswith("\n") else f"{line}\n\\ No newline at end of file\n"
+        for line in diff
+    )
 
 
 def read_existing(workspace: Path, relative: str) -> str:

@@ -93,6 +93,8 @@ class User(Base):
     role: Mapped[UserRole] = mapped_column(
         value_enum(UserRole, name="user_role"), default=UserRole.VIEWER, nullable=False
     )
+    # Set when an admin deactivated the account: it can't sign in.
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -278,6 +280,10 @@ class Repair(Base):
     model_id: Mapped[str | None] = mapped_column(String(128))
     prompt_hash: Mapped[str | None] = mapped_column(String(64))
     diff_sha: Mapped[str | None] = mapped_column(String(64))
+    # The fix itself: {diff, files, summary, risk, finding}.
+    patch: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Last publish or re-validation: {kind, status, message, at}.
+    last_action: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     sandbox_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     signed_commit_sha: Mapped[str | None] = mapped_column(String(64))
     pr_url: Mapped[str | None] = mapped_column(String(512))
