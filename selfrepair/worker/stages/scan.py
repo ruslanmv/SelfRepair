@@ -31,6 +31,8 @@ async def scan_stage(ctx: StageContext) -> StageResult:
     for plugin in plugins:
         try:
             run = run_scanner(plugin, workspace=workspace)
+            if run.returncode != 0 and not run.sarif_result.findings:
+                raise RuntimeError(f"exit code {run.returncode}: {run.stderr[-500:]}")
         except Exception:
             logger.exception("scanner %s failed", plugin.id)
             per_scanner[plugin.id] = -1
@@ -46,9 +48,18 @@ async def scan_stage(ctx: StageContext) -> StageResult:
             )
             findings_for_planner.append(finding)
 
+    failed = [name for name, count in per_scanner.items() if count < 0]
+    if len(failed) == len(plugins):
+        # "0 findings" would read as a clean repository.
+        raise RuntimeError(
+            "no scanner could run (" + ", ".join(failed) + "). Scanners need Docker; "
+            "see the worker log."
+        )
+
     ctx.extra["scanned_findings"] = findings_for_planner
     return StageResult(
         next_state=JobState.PLANNING,
-        message=f"{total} findings across {len(plugins)} scanner(s)",
+        message=f"{total} findings across {len(plugins) - len(failed)} scanner(s)"
+        + (f"; failed: {', '.join(failed)}" if failed else ""),
         payload={"scanners": per_scanner, "findings": total},
     )

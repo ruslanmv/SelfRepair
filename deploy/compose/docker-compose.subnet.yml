@@ -1,0 +1,12 @@
+# Optional override: pin the dev network's subnet.
+#
+# `make` adds this file when SELFREPAIR_DOCKER_SUBNET is set. Use it when a VPN
+# routes the subnet Docker picked for the network: the containers start and
+# report healthy, but nothing on this machine can reach them through their
+# published ports. Pick a subnet that `ip route get <address>` sends to your
+# normal default route, for example 172.31.240.0/24.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${SELFREPAIR_DOCKER_SUBNET}

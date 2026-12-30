@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from selfrepair.connectors import ollabridge_local
 from selfrepair.connectors.service import (
     DEFAULTS,
     ConnectorError,
@@ -37,6 +38,7 @@ class ResolvedService:
     token: str | None
     source: str
     detail: str = ""
+    model: str | None = None
 
     @property
     def configured(self) -> bool:
@@ -108,6 +110,11 @@ def _database_url() -> str | None:
 
 def load_saved_connector(provider: str, org_id: str) -> ConnectorState | None:
     """Read one org-scoped row. Returns None when the database is not configured."""
+    found = _load_row(provider, org_id)
+    return found[0] if found else None
+
+
+def _load_row(provider: str, org_id: str) -> tuple[ConnectorState, str | None] | None:
     url = _database_url()
     if not url:
         return None
@@ -142,7 +149,7 @@ def load_saved_connector(provider: str, org_id: str) -> ConnectorState | None:
             except ConnectorError:
                 logger.warning("connector secret could not be decrypted for %s", provider)
                 secret = ""
-            return ConnectorState(
+            state = ConnectorState(
                 provider=row.provider,
                 base_url=row.base_url or "",
                 secret=secret,
@@ -152,11 +159,33 @@ def load_saved_connector(provider: str, org_id: str) -> ConnectorState | None:
                 last_checked_at=row.last_checked_at,
                 last_attempted_at=row.last_attempted_at,
             )
+            return state, row.model
     except Exception:
         logger.info("saved connector lookup failed for %s", provider)
         return None
     finally:
         engine.dispose()
+
+
+def resolve_local_llm(org_id: str | uuid.UUID | None = None) -> ResolvedService | None:
+    """The organization's OllaBridge Local, or None when it isn't connected.
+
+    When there is one, use nothing else: even if it is stopped, code meant for
+    this computer must not go to a remote gateway instead.
+    """
+    org = str(org_id or os.environ.get("SELFREPAIR_ORG_ID") or "")
+    if not org:
+        return None
+    local = _load_row(ollabridge_local.PROVIDER, org)
+    # "error" too: it was connected and a later check found it stopped.
+    if local is None or local[0].status not in {"ok", "error"} or not local[1]:
+        return None
+    state, model = local
+    try:
+        url = ollabridge_local.normalize_url(state.base_url)
+    except ConnectorError as exc:
+        return ResolvedService("ollabridge", "", None, "rejected", exc.detail)
+    return ResolvedService("ollabridge", url, state.secret or None, "local", model=model)
 
 
 def resolve_service(

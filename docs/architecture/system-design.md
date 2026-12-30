@@ -1,7 +1,12 @@
 # AI Secure Delivery Copilot — System Design
 
-This is the executable design that sits underneath `docs/ROADMAP.md`. Every
-decision here either has an ADR or is downstream of one.
+> [!IMPORTANT]
+> This is the long-term target, not a description of the current code. Sandboxed
+> validation, signed Git commits, provenance attestations, OIDC sign-in, a Helm
+> chart and AI escalation from scans, among others, are not built. For what
+> exists today, read [Architecture](../architecture.md).
+
+Every decision here either has an ADR or is downstream of one.
 
 ## 1. Design principles
 

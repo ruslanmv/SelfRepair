@@ -41,7 +41,7 @@ function bandTone(band) {
   return "danger";
 }
 
-export const Overview = ({ onNav, showHeroGradient = true }) => {
+export const Overview = ({ onNav, onConnect, showHeroGradient = true }) => {
   const { data, isLoading, isError, error } = useDashboard();
   const kpis = data?.kpis || {};
   const fleet = data?.fleet_health || [];
@@ -128,7 +128,7 @@ export const Overview = ({ onNav, showHeroGradient = true }) => {
             <button className="btn">
               <Icon name="retry" s={13} /> Refresh
             </button>
-            <button className="btn btn-primary" onClick={() => onNav("repos")}>
+            <button className="btn btn-primary" onClick={onConnect}>
               <Icon name="plus" s={13} /> Connect repo
             </button>
           </div>

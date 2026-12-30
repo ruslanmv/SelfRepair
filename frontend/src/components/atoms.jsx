@@ -26,7 +26,17 @@ const ICONS = {
   shield: "M12 2L4 5v7c0 5 3.5 9 8 10 4.5-1 8-5 8-10V5l-8-3z",
   spark: "M12 2L9 9l-7 1 5 5-1 7 6-3 6 3-1-7 5-5-7-1z",
   github: "M9 19c-5 1.5-5-2.5-7-3 M15 22v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 19 5.77 5.07 5.07 0 0 0 18.91 2S17.73 1.65 15 3.5a13.38 13.38 0 0 0-7 0C5.27 1.65 4.09 2 4.09 2A5.07 5.07 0 0 0 4 5.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 8 19.13V22",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z",
+  lock: "M6 11h12v9H6z M8 11V7a4 4 0 0 1 8 0v4",
+  trash: "M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13",
+  up: "M12 19V5 M5 12l7-7 7 7",
   dot: "M12 12.01",
+  pullRequest: "M6 9v12 M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 15V8a2 2 0 0 0-2-2h-4 M14 3l-3 3 3 3",
+  sparkle: "M12 3c.6 5.4 3.6 8.4 9 9-5.4.6-8.4 3.6-9 9-.6-5.4-3.6-8.4-9-9 5.4-.6 8.4-3.6 9-9z",
+  copy: "M9 9h11v12H9z M15 5V3H4v13h2",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2",
+  alert: "M12 3L2 20h20L12 3z M12 10v4 M12 17v.01",
+  bulb: "M9 18h6 M10 21h4 M8 14a6 6 0 1 1 8 0c-.7.7-1 1.3-1 2H9c0-.7-.3-1.3-1-2z",
 };
 
 export const Icon = ({ name, s = 16, style }) => {
@@ -63,6 +73,8 @@ export const RepoIcon = ({ platform, s = 14 }) => {
       </svg>
     );
   if (platform === "huggingface") return <span style={{ fontSize: s, lineHeight: 1 }}>🤗</span>;
+  if (platform === "local")
+    return <Icon name="folder" s={s} style={{ color: "var(--brand-2)" }} />;
   return <Icon name="repos" s={s} />;
 };
 

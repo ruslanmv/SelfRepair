@@ -22,7 +22,7 @@ reviewer:
       - master
       - develop
     exclude: []
-  engine: deterministic   # or deepagents
+  engine: deterministic   # or llm, deepagents
   agents:
     security: true
     correctness: true

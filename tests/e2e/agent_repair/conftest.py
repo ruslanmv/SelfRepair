@@ -43,8 +43,9 @@ from sqlalchemy.pool import NullPool  # noqa: E402
 
 from selfrepair.agent_repair.auth import signature  # noqa: E402
 from selfrepair.agent_repair.models import AgentRepair, AgentRepairEvent  # noqa: E402
+from selfrepair.persistence.console_models import Notification  # noqa: E402
 from selfrepair.persistence.db import Base  # noqa: E402
-from selfrepair.persistence.models import AuditLog  # noqa: E402
+from selfrepair.persistence.models import AuditLog, User  # noqa: E402
 
 
 @compiles(JSONB, "sqlite")
@@ -302,7 +303,7 @@ async def demo(tmp_path, monkeypatch, fixture_repo):
     db = tmp_path / "selfrepair.db"
     engine = create_async_engine(f"sqlite+aiosqlite:///{db}", poolclass=NullPool)
     async with engine.begin() as conn:
-        await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=[AgentRepair.__table__, AgentRepairEvent.__table__, AuditLog.__table__]))
+        await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=[AgentRepair.__table__, AgentRepairEvent.__table__, AuditLog.__table__, User.__table__, Notification.__table__]))
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
     gitpilot = StubGitPilot(fixture_repo.patches)
     sandboxed = docker_ready()

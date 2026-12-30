@@ -2,11 +2,12 @@
 
 When `codeowners_required` is true (default), any repair touching files with
 CODEOWNERS entries must surface the owners as required reviewers. This rule
-produces REVIEW (not DENY) so the PR opens but waits for sign-off.
+produces REVIEW (not DENY): the fix is kept, and a person approves it before
+its draft PR opens. Set it to false to open draft PRs without asking.
 
 The actual owner lookup happens in `selfrepair.git.codeowners`. This rule
 only encodes the policy: "if codeowners_required and files were changed,
-require approval before merge".
+require approval".
 """
 from __future__ import annotations
 

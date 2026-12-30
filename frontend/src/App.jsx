@@ -6,9 +6,13 @@ import { ACCENT_MAP, TweaksPanel, useTweaks } from "./components/TweaksPanel.jsx
 import { AuditLogDrawer } from "./features/AuditLogDrawer.jsx";
 import { AutoRepairModal } from "./features/AutoRepairModal.jsx";
 import { ChatDock, ChatToggle } from "./features/ChatDock.jsx";
+import { hashFor, routeFromHash } from "./features/aiReviewTools.js";
+import { RepoWizard } from "./features/RepoWizard.jsx";
 import { RunRepairModal } from "./features/RunRepairModal.jsx";
+import { useAIReviewStats } from "./hooks/useAIReviews.js";
 import { useLogout, useSession } from "./hooks/useSession.js";
 import { EmptyState, ErrorState, LoadingState } from "./components/StateScreens.jsx";
+import { AIReviews } from "./surfaces/AIReviews.jsx";
 import { AuditLog } from "./surfaces/AuditLog.jsx";
 import { AdminUsers } from "./surfaces/admin/AdminUsers.jsx";
 import { AdminSystem } from "./surfaces/admin/AdminSystem.jsx";
@@ -45,17 +49,21 @@ function NotAuthorized() {
 
 export default function App() {
   const [tweaks, setTweak] = useTweaks();
-  const [route, setRoute] = React.useState({ name: "overview", payload: null });
+  const [route, setRoute] = React.useState(
+    () => routeFromHash(window.location.hash) || { name: "overview", payload: null },
+  );
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [navOpen, setNavOpen] = React.useState(false);
 
   const session = useSession();
+  const reviewStats = useAIReviewStats(Boolean(session.data?.user));
 
   const [runOpen, setRunOpen] = React.useState(false);
   const [runTarget, setRunTarget] = React.useState(null);
   const [auditOpen, setAuditOpen] = React.useState(false);
   const [auditScope, setAuditScope] = React.useState({ scope: "job", scopeId: "" });
   const [chatOpen, setChatOpen] = React.useState(false);
+  const [connectOpen, setConnectOpen] = React.useState(false);
   const [autoOpen, setAutoOpen] = React.useState(false);
   const [autoActive, setAutoActive] = React.useState(false);
   const [autoCount, setAutoCount] = React.useState(0);
@@ -83,8 +91,24 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // AI Reviews have links of their own (#/reviews/<id>), also with Back.
+  React.useEffect(() => {
+    const onHash = () => {
+      const linked = routeFromHash(window.location.hash);
+      setRoute((now) =>
+        linked || (now.name === "ai-reviews" ? { name: "overview", payload: null } : now));
+    };
+    window.addEventListener("popstate", onHash);
+    return () => window.removeEventListener("popstate", onHash);
+  }, []);
+
   const navigate = (name, payload = null) => {
     setRoute({ name, payload });
+    const hash = hashFor(name, payload);
+    if (hash !== window.location.hash) {
+      const { pathname, search } = window.location;
+      window.history.pushState(null, "", `${pathname}${search}${hash}`);
+    }
     setNavOpen(false); // close the mobile drawer on any navigation
   };
 
@@ -143,13 +167,14 @@ export default function App() {
         { label: "Repairs", onClick: () => navigate("repairs") },
         { label: shortId(route.payload) || "Repair" },
       ];
+    if (route.name === "ai-reviews") return [home, { label: "AI Reviews" }];
     if (route.name === "jobs") return [home, { label: "Jobs" }];
     if (route.name === "routines") return [home, { label: "Routines" }];
-    if (route.name === "reviews") return [home, { label: "Reviews" }];
+    if (route.name === "reviews") return [home, { label: "PR checks" }];
     if (route.name === "review")
       return [
         home,
-        { label: "Reviews", onClick: () => navigate("reviews") },
+        { label: "PR checks", onClick: () => navigate("reviews") },
         { label: `Review ${shortId(route.payload)}` },
       ];
     if (route.name === "job")
@@ -179,6 +204,7 @@ export default function App() {
       repo: "repos",
       findings: "findings",
       issues: "issues",
+      "ai-reviews": "ai-reviews",
       repairs: "repairs",
       repair: "repairs",
       jobs: "jobs",
@@ -225,11 +251,11 @@ export default function App() {
   const renderRoute = () => {
     switch (route.name) {
       case "overview":
-        return <Overview onNav={navigate} showHeroGradient={tweaks.showHeroGradient} />;
+        return <Overview onNav={navigate} onConnect={() => setConnectOpen(true)} showHeroGradient={tweaks.showHeroGradient} />;
       case "inbox":
         return <Inbox onNav={navigate} />;
       case "repos":
-        return <Repos onNav={navigate} layout={tweaks.reposLayout} />;
+        return <Repos onNav={navigate} onConnect={() => setConnectOpen(true)} />;
       case "repo":
         return (
           <RepoDetail
@@ -257,6 +283,14 @@ export default function App() {
             repairId={route.payload}
             onNav={navigate}
             onOpenAudit={openAudit}
+          />
+        );
+      case "ai-reviews":
+        return (
+          <AIReviews
+            reviewId={route.payload}
+            onOpen={(id) => navigate("ai-reviews", id)}
+            isAdmin={isAdmin}
           />
         );
       case "jobs":
@@ -306,7 +340,7 @@ export default function App() {
           />
         );
       default:
-        return <Overview onNav={navigate} showHeroGradient={tweaks.showHeroGradient} />;
+        return <Overview onNav={navigate} onConnect={() => setConnectOpen(true)} showHeroGradient={tweaks.showHeroGradient} />;
     }
   };
 
@@ -369,7 +403,8 @@ export default function App() {
     return (
       <AuthGate
         onLoggedIn={() => {
-          navigate("overview");
+          // Keep a link to a review that was opened before signing in.
+          if (route.name !== "ai-reviews") navigate("overview");
           session.refetch();
         }}
       />
@@ -386,6 +421,7 @@ export default function App() {
         route={sidebarKey}
         onNav={navigate}
         user={currentUser}
+        counts={{ "ai-reviews": reviewStats.data?.unread }}
         isAdmin={isAdmin}
         onClose={() => setNavOpen(false)}
         workspace={session.data?.org?.name || "agent-matrix"}
@@ -417,6 +453,16 @@ export default function App() {
       </main>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onPick={onPickCmd} isAdmin={isAdmin} />
+
+      {connectOpen && (
+        <RepoWizard
+          onClose={() => setConnectOpen(false)}
+          onDone={() => {
+            setConnectOpen(false);
+            navigate("repos");
+          }}
+        />
+      )}
 
       <RunRepairModal
         open={runOpen}

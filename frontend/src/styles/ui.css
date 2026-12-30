@@ -279,7 +279,7 @@
   padding: 10px 12px; border-bottom: 1px solid var(--hairline);
 }
 .notif-panel-list { max-height: 380px; overflow-y: auto; }
-.notif-row {
+.notif-row { color: var(--fg);
   display: flex; gap: 10px; align-items: flex-start; width: 100%;
   padding: 10px 12px; background: transparent; border: 0;
   border-bottom: 1px solid var(--hairline); cursor: pointer; text-align: left;

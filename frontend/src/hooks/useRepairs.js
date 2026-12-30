@@ -19,6 +19,9 @@ export function useRepair(id) {
     queryKey: ["repair", id],
     queryFn: () => repairs.getRepair(id),
     enabled: Boolean(id),
+    // Follow a publish or a validation run until it ends.
+    refetchInterval: (query) =>
+      ["queued", "running"].includes(query.state.data?.last_action?.status) ? 3000 : false,
   });
 }
 
@@ -50,6 +53,7 @@ function invalidateRepair(qc, id) {
   qc.invalidateQueries({ queryKey: ["repair", id] });
   qc.invalidateQueries({ queryKey: ["repair-policy", id] });
   qc.invalidateQueries({ queryKey: ["repairs"] });
+  qc.invalidateQueries({ queryKey: ["repair-diff", id] });
 }
 
 export function useApproveRepair() {
@@ -72,7 +76,8 @@ export function useRerunValidation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id) => repairs.rerunValidation(id),
-    onSuccess: (_data, id) => invalidateRepair(qc, id),
+    // Also after a refusal: the page may be out of date.
+    onSettled: (_data, _error, id) => invalidateRepair(qc, id),
   });
 }
 
@@ -80,6 +85,7 @@ export function usePublishPr() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id) => repairs.publishPr(id),
-    onSuccess: (_data, id) => invalidateRepair(qc, id),
+    // Also after a refusal: the page may be out of date.
+    onSettled: (_data, _error, id) => invalidateRepair(qc, id),
   });
 }

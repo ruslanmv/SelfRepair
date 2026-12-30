@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 
 import { Icon } from "../../components/atoms.jsx";
 import {
@@ -24,6 +25,8 @@ function fmtDate(s) {
   }
 }
 
+const ROLE_LABELS = { admin: "Admin", reviewer: "Reviewer", viewer: "Viewer", user: "User" };
+
 function RoleBadge({ role, isRoot }) {
   if (isRoot) {
     return (
@@ -39,7 +42,7 @@ function RoleBadge({ role, isRoot }) {
   const admin = role === "admin";
   return (
     <span className={`chip ${admin ? "" : "muted"}`}>
-      {admin ? "Admin" : "User"}
+      {ROLE_LABELS[role] || "User"}
     </span>
   );
 }
@@ -51,62 +54,88 @@ function StatusBadges({ user }) {
         <span className="pill-dot" />
         {user.is_active ? "Active" : "Inactive"}
       </span>
-      <span className={`pill pill-${user.email_verified ? "info" : "neutral"}`}>
-        {user.email_verified ? "Verified" : "Unverified"}
-      </span>
+      {user.email_verified != null && (
+        <span className={`pill pill-${user.email_verified ? "info" : "neutral"}`}>
+          {user.email_verified ? "Verified" : "Unverified"}
+        </span>
+      )}
     </span>
   );
 }
 
 function ActionsMenu({ user, onAction, busy }) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(null); // where to draw the menu
   const ref = React.useRef(null);
+  const menuRef = React.useRef(null);
 
   React.useEffect(() => {
     if (!open) return undefined;
     const onDoc = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      if (![ref, menuRef].some((r) => r.current?.contains(e.target))) setOpen(null);
     };
+    const close = () => setOpen(null);
     document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
   }, [open]);
 
-  const isAdmin = user.role === "admin";
+  const reset = user.can_reset !== false && { key: "send-reset", label: "Send password reset" };
   // The root superuser is protected: no role/active/delete actions, only a
   // password reset. (The backend also enforces this.)
   const items = user.is_root
-    ? [{ key: "send-reset", label: "Send password reset" }]
+    ? [reset].filter(Boolean)
     : [
-        isAdmin
-          ? { key: "make-user", label: "Make user", danger: true }
-          : { key: "make-admin", label: "Make admin", danger: true },
+        ...(user.roles || ["admin", "user"])
+          .filter((role) => role !== user.role)
+          .map((role) => ({
+            key: `role:${role}`,
+            label: `Make ${ROLE_LABELS[role].toLowerCase()}`,
+          })),
         user.is_active
           ? { key: "deactivate", label: "Deactivate", danger: true }
           : { key: "activate", label: "Activate" },
-        !user.email_verified && { key: "verify", label: "Mark verified" },
-        { key: "send-reset", label: "Send password reset" },
+        user.email_verified === false && { key: "verify", label: "Mark verified" },
+        reset,
         { key: "delete", label: "Delete", danger: true },
       ].filter(Boolean);
+  if (items.length === 0) return null;
+
+  // Drawn on the page itself: the table scrolls and would cut the menu off.
+  const toggle = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const height = items.length * 36 + 12;
+    const below = box.bottom + height < window.innerHeight;
+    setOpen(open ? null : {
+      right: window.innerWidth - box.right,
+      top: below ? box.bottom : Math.max(8, box.top - height),
+    });
+  };
 
   return (
     <div ref={ref} style={{ position: "relative", textAlign: "right" }}>
       <button
         className="btn btn-ghost"
         disabled={busy}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
+        aria-expanded={Boolean(open)}
         aria-label="Row actions"
         style={{ padding: "2px 8px" }}
       >
         <Icon name="more" s={16} />
       </button>
-      {open && (
+      {open && createPortal(
         <div
+          ref={menuRef}
           className="card"
           style={{
-            position: "absolute",
-            right: 0,
-            top: "100%",
-            zIndex: 20,
+            position: "fixed",
+            ...open,
+            zIndex: 60,
             minWidth: 190,
             padding: 4,
             display: "flex",
@@ -120,14 +149,15 @@ function ActionsMenu({ user, onAction, busy }) {
               className={`btn btn-ghost ${it.danger ? "btn-danger" : ""}`}
               style={{ justifyContent: "flex-start", width: "100%" }}
               onClick={() => {
-                setOpen(false);
+                setOpen(null);
                 onAction(it.key);
               }}
             >
               {it.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -172,12 +202,11 @@ export function AdminUsers() {
   const onAction = async (user, key) => {
     setRowError({ id: null, msg: "" });
     try {
-      if (key === "make-admin") {
-        if (!window.confirm(`Grant admin to ${user.email}?`)) return;
-        await updateUser.mutateAsync({ id: user.id, patch: { role: "admin" } });
-      } else if (key === "make-user") {
-        if (!window.confirm(`Demote ${user.email} to a regular user?`)) return;
-        await updateUser.mutateAsync({ id: user.id, patch: { role: "user" } });
+      if (key.startsWith("role:")) {
+        const role = key.slice(5);
+        const label = ROLE_LABELS[role].toLowerCase();
+        if (!window.confirm(`Change ${user.email} to ${label}?`)) return;
+        await updateUser.mutateAsync({ id: user.id, patch: { role } });
       } else if (key === "activate") {
         await updateUser.mutateAsync({
           id: user.id,
@@ -227,7 +256,7 @@ export function AdminUsers() {
           className="muted"
           style={{ margin: "2px 0 0", fontSize: "var(--t-13)" }}
         >
-          Manage every account — roles, access, verification and resets.
+          Manage every account — roles and access.
         </p>
       </div>
 
@@ -238,7 +267,7 @@ export function AdminUsers() {
       >
         <input
           className="input"
-          placeholder="Search email, username or name…"
+          placeholder="Search by email…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ flex: 1 }}
@@ -296,9 +325,11 @@ export function AdminUsers() {
                       <td>
                         <div className="col" style={{ gap: 2 }}>
                           <span style={{ fontWeight: 600 }}>{u.email}</span>
-                          <span className="faint mono" style={{ fontSize: 12 }}>
-                            @{u.username}
-                          </span>
+                          {u.username && (
+                            <span className="faint mono" style={{ fontSize: 12 }}>
+                              @{u.username}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td>

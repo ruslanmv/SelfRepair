@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import os
 import uuid
 from collections.abc import AsyncIterator
@@ -18,10 +19,13 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 from fastapi import Depends, Header, HTTPException, Request, status
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from selfrepair.persistence import get_sessionmaker
 from selfrepair.runtime_mode import is_dev_mode
+
+logger = logging.getLogger(__name__)
 
 _DEFAULT_DATABASE_URL = (
     "postgresql+asyncpg://selfrepair:selfrepair@localhost/selfrepair"
@@ -39,8 +43,19 @@ def get_app_sessionmaker() -> async_sessionmaker[AsyncSession]:
 
 async def db_session() -> AsyncIterator[AsyncSession]:
     sessionmaker = get_app_sessionmaker()
-    async with sessionmaker() as session:
-        yield session
+    try:
+        async with sessionmaker() as session:
+            yield session
+    except (OperationalError, OSError) as exc:
+        # Refused connection, unknown host, or rejected credentials.
+        logger.exception("database unavailable")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "The server can't reach its database. Try again later, or ask "
+                "an administrator to check it."
+            ),
+        ) from exc
 
 
 SessionDep = Annotated[AsyncSession, Depends(db_session)]

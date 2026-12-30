@@ -65,14 +65,14 @@ export function AdminLogs() {
       >
         <input
           className="input"
-          placeholder="action contains… (e.g. admin_)"
+          placeholder="action contains… (e.g. admin.)"
           value={actionInput}
           onChange={(e) => setActionInput(e.target.value)}
           style={{ flex: 1 }}
         />
         <input
           className="input"
-          placeholder="actor user id"
+          placeholder="actor email or id"
           value={actorInput}
           onChange={(e) => setActorInput(e.target.value)}
           style={{ flex: 1 }}

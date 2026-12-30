@@ -29,6 +29,7 @@ from selfrepair.agent_repair.store import (
     plan_sha256,
 )
 from selfrepair.api.deps import SessionDep, get_app_sessionmaker
+from selfrepair.persistence.repositories.notifications import NotificationsRepository
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/agent-repairs", tags=["agent-repair"])
@@ -144,6 +145,8 @@ async def create(request: Request, session: SessionDep, caller: Caller) -> dict[
     await store.audit(row, f"langreplay:{body.requested_by or 'unknown'}", "agent_repair.create",
                       {"attempt_id": body.attempt_id, "case_id": body.case_id, "evidence_id": body.evidence_id,
                        "repo_url": body.repository.url, "base_commit": body.repository.base_commit}, ip=caller.ip)
+    await NotificationsRepository(session).notify(org_id=row.org_id, kind="request_received", title=f"New request from {body.source}",
+                                                  body=body.repository.url, target_type="agent_repair", target_id=str(row.id))
     await session.commit()
     await _dispatch(request, session, store, row, "plan", caller)
     return {"job_id": str(row.id), "state": row.state, "evidence_id": row.evidence_id, "gitpilot_run_id": None}

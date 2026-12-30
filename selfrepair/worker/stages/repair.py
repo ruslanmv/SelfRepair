@@ -1,18 +1,20 @@
 """REPAIRING stage: run each plan's fixer and apply the diff to the workspace."""
 from __future__ import annotations
 
+import hashlib
 import logging
-import subprocess
 
 from selfrepair.fixers import default_registry
-from selfrepair.persistence.models import RepairMode
+from selfrepair.persistence.models import RepairMode, RepairState
 from selfrepair.persistence.repositories import (
     FindingsRepository,
     RepairsRepository,
 )
+from selfrepair.persistence.repositories.policies import PoliciesRepository
 from selfrepair.sdk import RepoContext
 from selfrepair.state.machine import JobState
 from selfrepair.worker.pipeline import StageContext, StageResult
+from selfrepair.worker.saved_fix import apply_diff, store_patch
 from selfrepair.worker.stages.sandbox import workspace_for
 
 logger = logging.getLogger(__name__)
@@ -67,20 +69,21 @@ async def repair_stage(ctx: StageContext) -> StageResult:
             fixer_id=fixer_id,
             mode=RepairMode.DETERMINISTIC,
         )
-
-        completed = subprocess.run(
-            ["git", "apply", "-"],
-            input=patch.diff.encode("utf-8"),
-            cwd=workspace,
-            capture_output=True,
+        repair.patch = store_patch(patch, plan, finding)
+        repair.diff_sha = hashlib.sha256(patch.diff.encode("utf-8")).hexdigest()
+        await PoliciesRepository(ctx.session).record_decision(
+            repair_id=repair.id,
+            rule_id=plan_record["policy_rule"],
+            outcome=plan_record["policy_outcome"],
+            requires_approval=plan_record["requires_approval"],
         )
-        if completed.returncode != 0:
-            logger.warning(
-                "git apply failed for repair %s: %s",
-                repair.id,
-                completed.stderr.decode("utf-8", errors="replace"),
-            )
+
+        error = apply_diff(workspace, patch.diff)
+        if error:
+            logger.warning("git apply failed for repair %s: %s", repair.id, error)
+            repair.state = RepairState.FAILED
             continue
+        repair.state = RepairState.APPLIED
         applied.append(
             {
                 "repair_id": str(repair.id),
@@ -90,6 +93,7 @@ async def repair_stage(ctx: StageContext) -> StageResult:
                 "plan": plan,
                 "finding": finding,
                 "patch": patch,
+                "needs_approval": plan_record["requires_approval"],
             }
         )
 

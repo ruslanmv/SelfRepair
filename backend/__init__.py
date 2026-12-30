@@ -6,5 +6,5 @@ internal helper that wraps `RepoOrchestrator`. The product API is
 legacy CLIs and tests that import it continue to work, but it is no
 longer started by docker-compose.
 
-See `docs/PLAN_REMOVE_PLACEHOLDERS.md` §1.1 for the consolidation plan.
+See `docs/architecture.md` for the current layout.
 """

@@ -195,3 +195,17 @@ class TestRunScanner:
 
         assert result.sarif_result.findings == ()
         assert result.returncode == 1
+
+    def test_program_runs_once_whatever_the_image_entrypoint(
+        self, tmp_path: Path
+    ) -> None:
+        plugin = load_plugin(_plugin_dir(tmp_path, plugin_id="x"))
+        with patch(
+            "selfrepair.scanners.runner.docker_available", return_value=True
+        ), patch(
+            "selfrepair.scanners.runner.subprocess.run",
+            return_value=SimpleNamespace(returncode=0, stdout=b"", stderr=b""),
+        ) as run:
+            run_scanner(plugin, workspace=tmp_path, output_root=tmp_path / "out")
+        cmd = run.call_args.args[0]
+        assert cmd[-4:] == ["--entrypoint", "scan", "example/x:1.0", "/in"]

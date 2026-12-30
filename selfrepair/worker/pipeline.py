@@ -141,7 +141,9 @@ async def run_pipeline_step(
         repo_id=job.repo_id,
         state=job.state,
         session=session,
-        extra=extra or {},
+        # Not `extra or {}`: an empty dict is the caller's, to be filled for the
+        # next stages.
+        extra=extra if extra is not None else {},
     )
 
     try:

@@ -26,6 +26,8 @@ venv/
 # Local runtime state (managed by `make start` / `make stop`)
 logs/
 .pids/
+# Machine-specific make settings (see the top of the Makefile)
+local.mk
 
 # Worker / sandbox state
 state/
