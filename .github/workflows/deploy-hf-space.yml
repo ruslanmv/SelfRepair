@@ -105,12 +105,13 @@ jobs:
           DEPLOY_DIR="$RUNNER_TEMP/space"
           rm -rf "$DEPLOY_DIR" && mkdir -p "$DEPLOY_DIR"
           # Only tracked files, so local artefacts can never be published ...
-          git ls-files -z deploy/huggingface | while IFS= read -r -d '' f; do
+          # (not the committed console: the build replaced it, and its asset names change each time)
+          git ls-files -z deploy/huggingface ':!deploy/huggingface/webapp/spa' | while IFS= read -r -d '' f; do
             dest="$DEPLOY_DIR/${f#deploy/huggingface/}"
             mkdir -p "$(dirname "$dest")" && cp "$f" "$dest"
           done
           # ... plus the console the build step just produced.
-          rm -rf "$DEPLOY_DIR/webapp/spa"
+          mkdir -p "$DEPLOY_DIR/webapp"
           cp -r deploy/huggingface/webapp/spa "$DEPLOY_DIR/webapp/spa"
           find "$DEPLOY_DIR" -name "__pycache__" -prune -exec rm -rf {} +
           find "$DEPLOY_DIR" -name "*.pyc" -delete
